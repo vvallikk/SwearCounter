@@ -143,6 +143,14 @@ window.createDingPlayer = function createDingPlayer() {
     bell(ctx, out, 2637.0, t + 0.18, 0.5); // E7
   }
 
+  function synthNewYear(ctx, out) {
+    const t = ctx.currentTime + 0.01;
+    bell(ctx, out, 783.99, t, 0.8);
+    bell(ctx, out, 1046.5, t + 0.08, 0.62);
+    bell(ctx, out, 1318.51, t + 0.16, 0.45);
+    bell(ctx, out, 1567.98, t + 0.25, 0.3);
+  }
+
   // Особое число: цензурное «пиии» на то время, пока число запикано (overlay.js, celebrate)
   function synthBleep(ctx, out) {
     const t = ctx.currentTime + 0.6;
@@ -210,6 +218,7 @@ window.createDingPlayer = function createDingPlayer() {
   // которая играет, если файла нет или он не загрузился. files — несколько файлов, играет случайный.
   const STANDARD = {
     ding: { file: null, synth: synthDing, level: 0.3 }, // без ослабления звон слишком громкий
+    "new-year": { synth: synthNewYear, level: 0.25 },
     halloween: { files: HALLOWEEN_SCREAMS, synth: synthSpooky, level: 0.25 },
     curse: { file: "halloween/evil-laugh.ogg", synth: synthCurse, level: 0.4 },
   };

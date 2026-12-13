@@ -27,6 +27,7 @@
   const muted = params.get("mute") === "1";
   // ?preview=1 — предпросмотр для страницы управления: без WebSocket и без звука.
   const preview = params.get("preview") === "1";
+  const panelPreview = params.get("panelPreview") === "1" && window.parent !== window;
   // ?preset=<id> закрепляет пресет; без него пресет приходит по WebSocket.
   const fixedPreset = params.get("preset") || null;
   // ?show=timer — вместо счёта таймер «без мата», ?show=goal — сколько осталось до цели.
@@ -184,6 +185,7 @@
   // Идущие временные события (app/events.py, сообщение "events"); null — ещё не знаем.
   let activeEvents = null;
   let wantedPreset = "classic"; // пресет, который просили: если это оформление события, оно вернётся
+  let previewPreset = null;
 
   // Оформление события после его окончания не показывается: вместо него — фирменное (первое).
   function findPreset(id) {
@@ -194,7 +196,7 @@
 
   function applyPreset(id) {
     wantedPreset = id;
-    const preset = findPreset(id);
+    const preset = findPreset(previewPreset || id);
     // Смена оформления на лету — мягкий переход, а не резкая подмена
     if (preset.id !== currentPreset && presetApplied && !hidden) {
       counterEl.animate(
@@ -208,6 +210,13 @@
     presetApplied = true;
     currentPreset = preset.id;
     root.setAttribute("data-preset", preset.id);
+    if (preset.palette) {
+      root.dataset.winterPalette = preset.palette;
+      root.dataset.winterEffects = preset.effects;
+    } else {
+      delete root.dataset.winterPalette;
+      delete root.dataset.winterEffects;
+    }
     root.style.setProperty("--color", colorOverride || preset.color || "#ffffff");
     if (player) player.setStandard(preset.sound); // у пресета может быть свой стандартный звук
     fitToWindow(); // у пресетов разные шрифты и ширина цифр
@@ -763,6 +772,17 @@
       }
     });
     return;
+  }
+
+  if (panelPreview) {
+    window.addEventListener("message", (event) => {
+      if (event.origin !== location.origin || event.source !== window.parent) return;
+      const message = event.data;
+      if (message?.type !== "winter-preview") return;
+      const preset = PRESETS.find((entry) => entry.id === message.preset && entry.event === "new-year");
+      previewPreset = preset?.id || null;
+      applyPreset(wantedPreset);
+    });
   }
 
   // --- Звук (overlay/sound.js) ---

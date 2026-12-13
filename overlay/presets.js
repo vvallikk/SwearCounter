@@ -62,6 +62,22 @@ window.OVERLAY_PRESETS = [
     sound: "halloween",
     event: "halloween",
   },
+  ...[
+    { id: "new-year", palette: "classic", effects: "both", title: "Классический Новый год · Снег и гирлянда", color: "#fff6df" },
+    { id: "new-year-snow", palette: "classic", effects: "snow", title: "Классический Новый год · Только снег", color: "#fff6df" },
+    { id: "new-year-lights", palette: "classic", effects: "lights", title: "Классический Новый год · Только гирлянда", color: "#fff6df" },
+    { id: "new-year-ice", palette: "ice", effects: "both", title: "Ледяная ночь · Снег и гирлянда", color: "#e7f8ff" },
+    { id: "new-year-ice-snow", palette: "ice", effects: "snow", title: "Ледяная ночь · Только снег", color: "#e7f8ff" },
+    { id: "new-year-ice-lights", palette: "ice", effects: "lights", title: "Ледяная ночь · Только гирлянда", color: "#e7f8ff" },
+    { id: "new-year-gold", palette: "christmas", effects: "both", title: "Christmas · Снег и гирлянда", color: "#fff8e9" },
+    { id: "new-year-gold-snow", palette: "christmas", effects: "snow", title: "Christmas · Только снег", color: "#fff8e9" },
+    { id: "new-year-gold-lights", palette: "christmas", effects: "lights", title: "Christmas · Только гирлянда", color: "#fff8e9" },
+  ].map((preset) => ({
+    ...preset,
+    description: "Новогоднее оформление с праздничным звоном.",
+    sound: "new-year",
+    event: "new-year",
+  })),
 ];
 
 // --- Личные оформления (папка presets/ рядом с программой, см. docs/PRESETS.md) ---

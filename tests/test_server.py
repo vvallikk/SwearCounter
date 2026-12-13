@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.counter import Counter
 from app import server
+from app.events import EVENT_PRESETS
 from app.server import Hub, create_app
 from app.settings import Settings
 from app.sound import Sound
@@ -536,10 +537,9 @@ def test_default_style_is_not_written_to_settings(client, settings_path):
 
 
 PRESET_IDS = re.findall(r'id: "([^"]+)"', (ROOT / "overlay" / "presets.js").read_text(encoding="utf-8"))
-EVENT_PRESET_IDS = {"halloween"}  # видны только во время события (tests/test_events.py)
 
 
-@pytest.mark.parametrize("preset", [p for p in PRESET_IDS if p not in EVENT_PRESET_IDS])
+@pytest.mark.parametrize("preset", [p for p in PRESET_IDS if p not in EVENT_PRESETS])
 def test_every_overlay_preset_is_accepted(client, preset):
     assert client.post("/api/overlay/preset", json={"preset": preset}).json()["preset"] == preset
 
