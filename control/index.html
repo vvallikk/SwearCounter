@@ -18,9 +18,16 @@
     }
   </script>
   <script src="i18n.js"></script>
+  <link rel="stylesheet" href="/overlay/winter-palettes.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="highlights.css">
+  <link rel="stylesheet" href="streaming.css">
 </head>
 <body>
+  <div class="winter-backdrop" aria-hidden="true">
+    <div class="winter-string"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="winter-string"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
   <main class="card">
     <button id="theme" class="theme-btn" type="button"></button>
     <button id="language" class="theme-btn language-btn" type="button"></button>
@@ -39,23 +46,58 @@
 
     <div id="tab-counter" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-counter">
       <!-- Временное событие (app/events.py): видно только в его даты -->
-      <section id="event-banner" class="event-banner" data-event-id="halloween" hidden>
+      <section class="event-banner" data-event-id="halloween" hidden>
         <div class="event-on">
           <div class="event-title">🎃 Хеллоуин до 1 ноября</div>
           <p class="event-text">Оформление «Проклятый мат», скримеры вместо звона и проклятие на каждом 13-м мате.
             После 1 ноября всё это пропадёт само.</p>
           <div class="row event-actions">
-            <button id="event-apply" class="event-apply" type="button">🦇 Включить Хеллоуин в OBS</button>
-            <button id="event-off" class="secondary-btn" type="button">Выключить событие</button>
+            <button class="event-apply" type="button">🦇 Включить Хеллоуин в OBS</button>
+            <button class="event-off secondary-btn" type="button">Выключить событие</button>
           </div>
         </div>
         <div class="event-off-line">Хеллоуин выключен.
-          <button id="event-on" class="link-btn" type="button">Включить обратно</button></div>
-        <div id="event-status" class="status-line"></div>
+          <button class="event-enable link-btn" type="button">Включить обратно</button></div>
+        <div class="event-status status-line" role="status"></div>
+      </section>
+      <section class="event-banner" data-event-id="new-year" hidden>
+        <div class="event-on">
+          <div class="winter-baubles" aria-hidden="true">
+            <i><span></span></i><i><span></span></i><i><span></span></i>
+          </div>
+          <div class="event-title">Новый год</div>
+          <div class="winter-dates">14 декабря — 14 января</div>
+          <p class="event-text">Снег, гирлянда и праздничный звон при прибавлении счёта.</p>
+          <div class="winter-options">
+            <label>
+              <span>Стиль оформления</span>
+              <select id="winter-palette">
+                <option value="classic">Классический Новый год</option>
+                <option value="ice">Ледяная ночь</option>
+                <option value="christmas">Christmas</option>
+              </select>
+            </label>
+            <label>
+              <span>Зимние эффекты</span>
+              <select id="winter-effects">
+                <option value="both">Снег и гирлянда</option>
+                <option value="snow">Только снег</option>
+                <option value="lights">Только гирлянда</option>
+              </select>
+            </label>
+          </div>
+          <div class="row event-actions">
+            <button class="event-apply" type="button">Применить новогоднюю тему</button>
+            <button class="event-off secondary-btn" type="button">Выключить событие</button>
+          </div>
+        </div>
+        <div class="event-off-line">Новогодняя тема выключена.
+          <button class="event-enable link-btn" type="button">Включить обратно</button></div>
+        <div class="event-status status-line" role="status"></div>
       </section>
       <div class="live-count">
         <!-- Тот же оверлей, что в OBS (без звука): оформление, подпись и анимации выбранного стиля -->
-        <iframe id="live-count" class="live-count-frame" src="/overlay/?mute=1&autohide=0" title="Счётчик" tabindex="-1"></iframe>
+        <iframe id="live-count" class="live-count-frame" src="/overlay/?mute=1&autohide=0&panelPreview=1" title="Счётчик" tabindex="-1"></iframe>
         <div id="count" class="count sr-only">—</div>
       </div>
       <div class="timer-line" data-source="timer" title="Сколько удалось продержаться без нужных слов. Рекорд — с запуска программы или сброса счёта; на паузе таймер стоит.">
@@ -139,6 +181,27 @@
           <button id="stats-clear" class="secondary-btn" type="button">Очистить</button>
         </div>
         <div id="stats-status" class="status-line"></div>
+      </section>
+
+      <section id="highlights-section" class="section" hidden>
+        <h2 class="section-title">Хайлайты</h2>
+        <p class="note">Каждое засчитанное слово оставляет метку времени. Из меток собираются таймкоды для описания видео на YouTube.</p>
+        <ol id="highlights-list" class="highlights-list"></ol>
+        <p id="highlights-summary" class="note"></p>
+        <div class="highlights-options">
+          <label class="check-row"><input id="highlights-obs" type="checkbox"> Считать время от начала трансляции или записи в OBS</label>
+          <label class="check-row"><input id="highlights-chapter" type="checkbox"> Ставить главу в запись OBS на каждое слово</label>
+          <label class="check-row"><input id="highlights-clip" type="checkbox"> Сохранять клип из буфера повтора OBS</label>
+          <p class="note">Главы работают в OBS 30.2 и новее при записи в Hybrid MP4 или MOV, клипы — при включённом буфере повтора.</p>
+        </div>
+        <label class="highlights-lead">Таймкод раньше слова на, с <input id="highlights-lead" type="number" min="0" max="30" value="3"></label>
+        <div class="row">
+          <button id="highlights-copy" class="secondary-btn" type="button">Скопировать таймкоды</button>
+          <button id="highlights-txt" class="secondary-btn" type="button">Сохранить в TXT</button>
+          <button id="highlights-csv" class="secondary-btn" type="button">Сохранить в CSV</button>
+          <button id="highlights-restart" class="secondary-btn" type="button">Начать заново</button>
+        </div>
+        <div id="highlights-status" class="status-line"></div>
       </section>
     </div>
 
@@ -422,6 +485,86 @@
         <div id="obs-status" class="status-line"></div>
       </section>
 
+      <section id="streaming-section" class="section">
+        <h2 class="section-title">Трансляции</h2>
+        <p class="note">Программа читает чат Twitch и YouTube: зрители спрашивают счёт командой, модераторы
+          меняют его. Пока интеграция включена, программа подключается к Twitch или YouTube.
+          Токены и ключи хранятся только на этом компьютере.
+          Подробнее — в <a href="https://github.com/vvallikk/SwearCounter/blob/main/docs/STREAMING.md"
+          target="_blank" rel="noopener noreferrer">инструкции</a>.</p>
+        <form id="streaming-form">
+          <div class="streaming-platform">
+            <h3>Twitch</h3>
+            <label class="check-row"><input id="twitch-enabled" type="checkbox"> Включить чат Twitch</label>
+            <div class="streaming-row">
+              <input id="twitch-channel" class="text-input" type="text" autocomplete="off"
+                aria-label="Канал Twitch" placeholder="Канал (имя или ссылка)">
+              <input id="twitch-token" class="text-input" type="password" autocomplete="off"
+                aria-label="Токен доступа Twitch" placeholder="Токен доступа Twitch">
+            </div>
+            <div class="streaming-row">
+              <input id="twitch-command" class="text-input" type="text" autocomplete="off"
+                aria-label="Команда в чате" placeholder="!маты">
+              <input id="twitch-reply" class="text-input streaming-wide" type="text" autocomplete="off"
+                aria-label="Ответ в чате" placeholder="Маты: {count}">
+            </div>
+            <div class="streaming-row">
+              <label for="twitch-cooldown">Пауза между ответами, с</label>
+              <input id="twitch-cooldown" class="text-input streaming-num" type="number" min="0" max="3600">
+            </div>
+            <label class="check-row"><input id="twitch-mod-commands" type="checkbox">
+              Модераторы меняют счёт: «!маты +3», «!маты сброс»</label>
+            <label class="check-row"><input id="twitch-announce-milestones" type="checkbox">
+              Объявлять в чате особые числа и цель</label>
+            <div class="streaming-row">
+              <input id="twitch-announce-text" class="text-input streaming-wide" type="text" autocomplete="off"
+                aria-label="Текст объявления" placeholder="Счёт достиг {milestone}! Сейчас: {count}">
+            </div>
+            <div class="streaming-row">
+              <label for="twitch-announce-every">Объявлять каждые</label>
+              <input id="twitch-announce-every" class="text-input streaming-num" type="number" min="0" placeholder="—">
+              <label for="twitch-announce-every">слов</label>
+            </div>
+            <div class="streaming-row">
+              <label for="twitch-bits">Слово за каждые</label>
+              <input id="twitch-bits" class="text-input streaming-num" type="number" min="0" placeholder="—">
+              <label for="twitch-bits">битов (штраф от зрителей)</label>
+            </div>
+            <label class="check-row"><input id="twitch-markers" type="checkbox">
+              Ставить маркер на трансляции при каждом слове (нужен токен владельца канала)</label>
+            <div id="twitch-status" class="status-line"></div>
+          </div>
+          <div class="streaming-platform">
+            <h3>YouTube</h3>
+            <label class="check-row"><input id="youtube-enabled" type="checkbox"> Включить чат YouTube</label>
+            <div class="streaming-row">
+              <input id="youtube-video" class="text-input" type="text" autocomplete="off"
+                aria-label="Ссылка на трансляцию" placeholder="Ссылка на трансляцию или её код">
+              <input id="youtube-key" class="text-input" type="password" autocomplete="off"
+                aria-label="Ключ API YouTube" placeholder="Ключ API YouTube">
+            </div>
+            <div class="streaming-row">
+              <input id="youtube-command" class="text-input" type="text" autocomplete="off"
+                aria-label="Команда в чате" placeholder="!маты">
+            </div>
+            <label class="check-row"><input id="youtube-mod-commands" type="checkbox">
+              Модераторы меняют счёт: «!маты +3», «!маты сброс»</label>
+            <div class="streaming-row">
+              <label for="youtube-superchat">Слов за каждый Super Chat</label>
+              <input id="youtube-superchat" class="text-input streaming-num" type="number" min="0" placeholder="—">
+            </div>
+            <p class="note">Ответить в чат YouTube программа не может: для этого нужен вход в аккаунт Google.
+              Счёт зрители видят в оверлее.</p>
+            <div id="youtube-status" class="status-line"></div>
+          </div>
+          <div class="streaming-actions">
+            <button id="streaming-save" class="secondary-btn primary-btn" type="submit">Сохранить</button>
+            <button id="twitch-test" class="secondary-btn" type="button" disabled>Проверить чат Twitch</button>
+            <div id="streaming-save-status" class="status-line"></div>
+          </div>
+        </form>
+      </section>
+
       <section id="update-section" class="section" hidden>
         <h2 class="section-title">Обновления</h2>
         <div id="update-lock-note" class="update-lock-note" hidden>
@@ -497,5 +640,7 @@
   <script src="control.js"></script>
   <script src="sections.js"></script>
   <script src="motion.js"></script>
+  <script src="highlights.js"></script>
+  <script src="streaming.js"></script>
 </body>
 </html>

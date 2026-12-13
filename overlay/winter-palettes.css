@@ -1,0 +1,24 @@
+:root {
+  --winter-lamp-1: #ffbe63;
+  --winter-lamp-2: #ff687b;
+  --winter-lamp-3: #97eacd;
+  --winter-lamp-4: #93caff;
+  --winter-flake: #e7faff;
+  --winter-glow: #72ced5;
+  --winter-outline: #143b40;
+}
+:root[data-winter-palette="ice"] {
+  --winter-flake: #d3eeff;
+  --winter-glow: #839bff;
+  --winter-outline: #1c315e;
+}
+:root[data-winter-palette="christmas"] {
+  --winter-flake: #fff3e3;
+  --winter-glow: #e5a682;
+  --winter-outline: #163f2e;
+}
+
+@keyframes winter-lamplight {
+  0%, 100% { opacity: .60; }
+  48%, 60% { opacity: 1; }
+}

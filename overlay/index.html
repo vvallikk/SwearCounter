@@ -3,11 +3,17 @@
 <head>
   <meta charset="utf-8">
   <title>Счётчик матов — оверлей</title>
+  <link rel="stylesheet" href="winter-palettes.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="counter" class="counter">
     <span id="glow" class="glow"></span>
+    <div id="winter-scene" class="winter-scene" aria-hidden="true">
+      <div id="winter-snow" class="winter-snow"></div>
+      <div id="winter-garland" class="winter-garland"></div>
+      <div class="winter-holly"></div>
+    </div>
     <span id="label" class="label" hidden></span>
     <div id="number" class="number">
       <span id="value" class="value">0</span>
@@ -17,6 +23,7 @@
   <script src="custom-presets.js"></script>
   <script src="sound.js"></script>
   <script src="motion.js"></script>
+  <script src="winter.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

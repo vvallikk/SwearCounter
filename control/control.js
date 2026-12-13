@@ -7,6 +7,7 @@
 
   // Идущие временные события (app/events.py): их оформления и звуки видны только в их даты.
   let activeEvents = [];
+  let winterPreviewId = null;
   const eventAvailable = (preset) => !preset.event || activeEvents.includes(preset.event);
 
   function el(tag, className, text) {
@@ -783,7 +784,11 @@
   let soundState = null; // последний ответ /api/sound: список перерисовывается и при смене пресета
   let standardSound = "ding"; // стандартный звук выбранного пресета (поле sound в presets.js)
   let standardSoundName = "Стандартный звон";
-  const STANDARD_NAMES = { ding: "Стандартный звон", halloween: "🎃 Скримеры «Проклятого мата»" };
+  const STANDARD_NAMES = {
+    ding: "Стандартный звон",
+    halloween: "🎃 Скримеры «Проклятого мата»",
+    "new-year": "Праздничный звон",
+  };
 
   function showVolume(volume) {
     volumeEl.value = volume;
@@ -1049,6 +1054,10 @@
     wantedPreset = id;
     const preset = presets.find((p) => p.id === id && eventAvailable(p)) || presets[0];
     if (!preset) return;
+    if (preset.palette && !winterPreviewId) {
+      $("winter-palette").value = preset.palette;
+      $("winter-effects").value = preset.effects;
+    }
     $("preset-section").hidden = false;
     presetEl.value = preset.id;
     presetDescEl.textContent = preset.description;
@@ -2263,20 +2272,63 @@
   window.openSupport = openSupport;
   $("support-open").addEventListener("click", openSupport);
 
-  // --- Временное событие (Хеллоуин): плашка, тема страницы, оформление и звуки события ---
+  const eventBanners = [...document.querySelectorAll(".event-banner[data-event-id]")];
+  const winterPalette = $("winter-palette");
+  const winterEffects = $("winter-effects");
+  const liveCount = $("live-count");
+  const winterStatus = document.querySelector('[data-event-id="new-year"] .event-status');
 
-  const eventBanner = $("event-banner");
-  const eventStatusEl = $("event-status");
+  function selectedWinterPreset() {
+    return builtinPresets.find((entry) => entry.event === "new-year" &&
+      entry.palette === winterPalette.value && entry.effects === winterEffects.value);
+  }
+
+  function sendWinterPreview() {
+    liveCount.contentWindow?.postMessage({ type: "winter-preview", preset: winterPreviewId }, location.origin);
+  }
+
+  for (const select of [winterPalette, winterEffects]) {
+    select.addEventListener("change", () => {
+      winterPreviewId = selectedWinterPreset()?.id || null;
+      sendWinterPreview();
+      setStatus(winterStatus, "Предпросмотр новогодней темы");
+    });
+  }
+  liveCount.addEventListener("load", sendWinterPreview);
+
+  const motionAllowed = matchMedia("(prefers-reduced-motion: no-preference)");
+  for (const bauble of document.querySelectorAll(".winter-baubles i")) {
+    let swing;
+    bauble.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch" || !motionAllowed.matches ||
+          document.documentElement.dataset.motion === "none") return;
+      const ornament = bauble.firstElementChild;
+      const start = getComputedStyle(ornament).transform;
+      swing?.cancel();
+      swing = ornament.animate(
+        [{ transform: start }, { transform: "rotate(24deg)", offset: 0.22 },
+          { transform: "rotate(-14deg)", offset: 0.5 }, { transform: "rotate(6deg)", offset: 0.74 },
+          { transform: "rotate(0)" }],
+        { duration: 850, easing: "ease-out" }
+      );
+    });
+  }
 
   // state — ответ /api/events или сообщение "events" из WebSocket.
   function showEvents(state) {
     const before = activeEvents.join();
     activeEvents = state.active || [];
-    const id = eventBanner.dataset.eventId;
-    const event = (state.events || []).find((e) => e.id === id);
-    eventBanner.hidden = !event; // вне дат события плашки нет совсем
-    eventBanner.classList.toggle("disabled", Boolean(event && !event.enabled));
-    if (activeEvents.includes(id)) document.documentElement.dataset.event = id;
+    if (winterPreviewId && !activeEvents.includes("new-year")) {
+      winterPreviewId = null;
+      sendWinterPreview();
+    }
+    for (const banner of eventBanners) {
+      const event = state.events.find((entry) => entry.id === banner.dataset.eventId);
+      banner.hidden = !event;
+      banner.classList.toggle("disabled", Boolean(event && !event.enabled));
+      if (!event || !event.enabled) setStatus(banner.querySelector(".event-status"), "");
+    }
+    if (activeEvents.length) document.documentElement.dataset.event = activeEvents[0];
     else delete document.documentElement.dataset.event;
     if (before !== activeEvents.join()) {
       renderPresetOptions(); // оформление события появилось или пропало
@@ -2285,40 +2337,59 @@
     }
   }
 
-  async function setEventEnabled(enabled) {
+  async function setEventEnabled(id, enabled, status) {
     try {
-      showEvents(await api("POST", `/api/events/${eventBanner.dataset.eventId}`, { enabled }));
-      setStatus(eventStatusEl, "");
+      showEvents(await api("POST", `/api/events/${id}`, { enabled }));
+      setStatus(status, "");
     } catch (e) {
-      setStatus(eventStatusEl, e.message, true);
+      setStatus(status, e.message, true);
     }
   }
 
-  // Одной кнопкой: оформление «Проклятый мат» и случайный скример вместо звона
-  $("event-apply").addEventListener("click", async () => {
-    const button = $("event-apply");
+  async function applyEvent(id, button, status) {
+    const preset = id === "new-year" ? selectedWinterPreset() : builtinPresets.find((entry) => entry.event === id);
     button.disabled = true;
     try {
       presetRequests += 1;
       try {
-        await api("POST", "/api/overlay/preset", { preset: "halloween" });
+        await api("POST", "/api/overlay/preset", { preset: preset.id });
       } finally {
         presetRequests -= 1;
       }
-      showPreset("halloween");
-      // Рандом из всех скримеров события
-      const ids = ((soundState && soundState.event_sounds) || []).map((s) => s.id);
-      await showSound(await api("POST", "/api/sound/random", { enabled: true, pool: ids }));
+      if (id === "new-year" && winterPreviewId === preset.id) {
+        winterPreviewId = null;
+        sendWinterPreview();
+      }
+      showPreset(preset.id);
+      const sound = await api("GET", "/api/sound");
+      const ids = sound.event_sounds.filter((entry) => entry.id.startsWith(id + ":")).map((entry) => entry.id);
+      if (ids.length) {
+        await showSound(await api("POST", "/api/sound/random", { enabled: true, pool: ids }));
+      } else {
+        await api("POST", "/api/sound/random", { enabled: false, pool: sound.pool });
+        await showSound(await api("POST", "/api/sound/active", { id: null }));
+      }
       player.play();
-      setStatus(eventStatusEl, "Готово: в OBS теперь «Проклятый мат» и рандом из скримеров", false, true);
+      const message = id === "halloween"
+        ? "Готово: в OBS теперь «Проклятый мат» и рандом из скримеров"
+        : "Новогодняя тема применена";
+      if (id !== "new-year" || !winterPreviewId) setStatus(status, message, false, true);
     } catch (e) {
-      setStatus(eventStatusEl, e.message, true);
+      setStatus(status, e.message, true);
     } finally {
       button.disabled = false;
     }
-  });
-  confirmByTwoClicks($("event-off"), "Точно выключить?", () => setEventEnabled(false));
-  $("event-on").addEventListener("click", () => setEventEnabled(true));
+  }
+
+  for (const banner of eventBanners) {
+    const id = banner.dataset.eventId;
+    const button = banner.querySelector(".event-apply");
+    const status = banner.querySelector(".event-status");
+    button.addEventListener("click", () => applyEvent(id, button, status));
+    confirmByTwoClicks(banner.querySelector(".event-off"), "Точно выключить?",
+      () => setEventEnabled(id, false, status));
+    banner.querySelector(".event-enable").addEventListener("click", () => setEventEnabled(id, true, status));
+  }
 
   // --- WebSocket: счёт, звук, оформление и уровень микрофона ---
 
@@ -2357,6 +2428,7 @@
       else if (msg.type === "timer") showTimer(msg);
       else if (msg.type === "goals") showGoals(msg);
       else if (msg.type === "obs") showObsStatus(msg);
+      else if (msg.type === "streaming" && window.streamingUpdate) window.streamingUpdate(msg);
       else if (msg.type === "counters") showCounters(msg.counters);
       else if (msg.type === "extra_increment") showExtraCount(msg);
       else if (msg.type === "style") {

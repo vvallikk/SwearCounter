@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.events import DATE_ENV, EVENTS, HALLOWEEN, Events
+from app.events import DATE_ENV, EVENTS, HALLOWEEN, NEW_YEAR, Events
 from app.server import create_app
 from app.settings import Settings
 from app.sound import Sound
@@ -53,6 +53,38 @@ def test_state_shows_running_event_with_last_day(events, halloween):
 
 def test_state_is_empty_outside_window(events):
     assert events.state() == {"active": [], "events": []}
+
+
+@pytest.mark.parametrize(
+    "day, until",
+    [
+        ("2026-12-13", None),
+        ("2026-12-14", "2027-01-14"),
+        ("2026-12-31", "2027-01-14"),
+        ("2027-01-01", "2027-01-14"),
+        ("2027-01-14", "2027-01-14"),
+        ("2027-01-15", None),
+        ("2027-12-14", "2028-01-14"),
+    ],
+)
+def test_new_year_window_and_preset(events, event_day, day, until):
+    event_day(date.fromisoformat(day))
+    assert events.preset_available("new-year") is (until is not None)
+    if until is None:
+        assert events.state() == {"active": [], "events": []}
+    else:
+        assert events.active_ids() == ["new-year"]
+        assert events.state()["events"][0]["until"] == until
+        assert not events.curse(12, 13)
+
+
+def test_new_year_can_be_disabled_and_reenabled(events, event_day):
+    event_day(date(2027, 1, 1))
+    events.set_enabled("new-year", False)
+    assert not events.preset_available("new-year")
+    assert events.state()["events"][0]["enabled"] is False
+    events.set_enabled("new-year", True)
+    assert events.preset_available("new-year")
 
 
 def test_event_can_be_switched_off_and_back(events, halloween, settings_path):
@@ -197,11 +229,16 @@ def test_random_mode_api(client, halloween):
     assert client.post("/api/sound/random", json={"enabled": True, "pool": ["нет-такого"]}).status_code == 404
 
 
-def test_halloween_preset_only_during_event(client, event_day):
-    assert client.post("/api/overlay/preset", json={"preset": "halloween"}).status_code == 400
-    event_day(HALLOWEEN_DAY)
-    assert client.post("/api/overlay/preset", json={"preset": "halloween"}).json()["preset"] == "halloween"
-    event_day(date(2026, 11, 2))
+@pytest.mark.parametrize(
+    "preset, during, after",
+    [("halloween", HALLOWEEN_DAY, date(2026, 11, 2))]
+    + [(preset, date(2027, 1, 14), date(2027, 1, 15)) for preset in (NEW_YEAR.preset, *NEW_YEAR.preset_variants)],
+)
+def test_seasonal_preset_only_during_event(client, event_day, preset, during, after):
+    assert client.post("/api/overlay/preset", json={"preset": preset}).status_code == 400
+    event_day(during)
+    assert client.post("/api/overlay/preset", json={"preset": preset}).json()["preset"] == preset
+    event_day(after)
     assert client.get("/api/overlay").json()["preset"] == "swearcounter"  # после события — обычное
 
 

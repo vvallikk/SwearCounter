@@ -50,12 +50,17 @@ class Event:
     preset: str  # оформление оверлея, которое есть только во время события
     sounds: tuple[EventSound, ...] = field(default=())
     curse_every: int = 0  # каждое N-е ругательство — «проклятие» (0 — нет)
+    preset_variants: tuple[str, ...] = ()
 
     def in_window(self, day: date) -> bool:
-        return self.start <= (day.month, day.day) <= self.end
+        month_day = (day.month, day.day)
+        if self.start <= self.end:
+            return self.start <= month_day <= self.end
+        return month_day >= self.start or month_day <= self.end
 
     def last_day(self, day: date) -> date:
-        return date(day.year, *self.end)
+        crosses_year = self.start > self.end and (day.month, day.day) >= self.start
+        return date(day.year + crosses_year, *self.end)
 
 
 HALLOWEEN = Event(
@@ -79,8 +84,26 @@ HALLOWEEN = Event(
     curse_every=13,
 )
 
-EVENTS = (HALLOWEEN,)
-EVENT_PRESETS = {e.preset: e for e in EVENTS}
+NEW_YEAR = Event(
+    id="new-year",
+    title="Новый год",
+    start=(12, 14),
+    end=(1, 14),
+    preset="new-year",
+    preset_variants=(
+        "new-year-snow",
+        "new-year-lights",
+        "new-year-ice",
+        "new-year-ice-snow",
+        "new-year-ice-lights",
+        "new-year-gold",
+        "new-year-gold-snow",
+        "new-year-gold-lights",
+    ),
+)
+
+EVENTS = (HALLOWEEN, NEW_YEAR)
+EVENT_PRESETS = {preset: event for event in EVENTS for preset in (event.preset, *event.preset_variants)}
 
 
 class Events:
