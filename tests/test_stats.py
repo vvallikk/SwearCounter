@@ -29,7 +29,8 @@ def test_session_starts_on_first_word():
     clock.now += 60
     s.add(1, ["бля"])
     assert s.sessions == [
-        {"start": 1_700_000_005, "end": 1_700_000_065, "count": 3, "words": {"бля": 2, "хрен": 1}},
+        {"start": 1_700_000_005, "end": 1_700_000_065, "count": 3, "words": {"бля": 2, "хрен": 1},
+         "minutes": {"28333333": {"бля": 1, "хрен": 1}, "28333334": {"бля": 1}}},
     ]
 
 
@@ -138,6 +139,7 @@ def client(counter, models_dir, settings, tmp_path, fake_sd):
 
     (models_dir / SMALL).mkdir()
     hub = Hub(counter)
+    hub.stats = Stats(tmp_path / "stats.json")
     hub.stats.add(2, ["бля", "бля"])
     app = create_app(hub, FakeRecognizer(models_dir / SMALL), settings, Sound(settings, tmp_path / "s"))
     with TestClient(app, base_url="http://localhost") as c:
@@ -149,6 +151,64 @@ def test_api_get_and_clear(client):
     assert state["top"] == [["бля", 2]] and state["total"] == 2
     assert client.delete("/api/stats").json()["session_count"] == 0
     assert client.get("/api/stats").json()["sessions"] == []
+
+
+def test_minutes_persist_merge_and_clear(tmp_path):
+    clock = Clock()
+    clock.now = 3599.9
+    path = tmp_path / "stats.json"
+    s = Stats(path, clock)
+    s.add(2, ["a", "a"])
+    s.new_session()
+    s.add(1, ["b"])
+    clock.now = 3600
+    s.add(1, ["c"])
+    s.add(1)
+    s.configure(stats.WordDisplay(period="both", previous=True, interval=60))
+    restored = Stats(path)
+    assert restored.minutes(59, 60) == {59: {"a": 2, "b": 1}}
+    assert restored.minutes(60, 61) == {60: {"c": 1}}
+    assert restored.display == s.display
+    restored.clear()
+    assert Stats(path).minutes(0, 61) == {}
+    assert Stats(path).display == s.display
+
+
+def test_word_api(client):
+    assert client.get("/api/stats/words?start=0&end=1501").status_code == 400
+    assert client.post("/api/stats/display", json={"size": 6}).status_code == 422
+    assert client.post("/api/stats/display", json={"theme": "ring", "size": 10}).status_code == 200
+    data = client.get("/api/stats/words?start=0&end=60").json()
+    assert data["display"]["theme"] == "ring"
+    assert data["display"]["size"] == 10
+    assert client.get("/overlay/words.html").url.query == b"show=words"
+    for path in ("?show=words", "words.js", "words-source.js", "words.css"):
+        assert client.get("/overlay/" + path).status_code == 200
+
+
+def test_demo_isolated(client, tmp_path):
+    before = (tmp_path / "stats.json").read_bytes()
+    url = "/api/stats/demo"
+    assert client.post(url, json={"count": 100001}).status_code == 422
+    for size in (50, 1000, 100000):
+        state = client.post(url, json={"count": size, "hours": 168}).json()
+        assert state["total"] == size
+        assert client.get("/api/stats").json() == state
+    assert client.delete("/api/stats").status_code == 409
+    assert client.post("/api/stats/display", json={"size": 3}).status_code == 200
+    assert (tmp_path / "stats.json").read_bytes() == before
+    assert client.post("/api/increment").status_code == 200
+    assert client.get("/api/stats").json()["total"] == 100000
+    assert client.delete(url).json()["total"] == 3
+    assert client.get("/api/stats/words?start=0&end=1").json()["display"]["size"] == 5
+
+
+def test_demo_disabled_in_exe(monkeypatch, request):
+    monkeypatch.setattr(server, "FROZEN", True)
+    client = request.getfixturevalue("client")
+    assert client.post("/api/stats/demo", json={"count": 50}).status_code == 404
+    assert client.delete("/api/stats/demo").status_code == 404
+    assert "demo" not in client.get("/api/stats/words?start=0&end=1").json()
 
 
 def test_api_export_saves_to_downloads(client, monkeypatch, tmp_path):

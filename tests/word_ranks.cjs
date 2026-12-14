@@ -1,0 +1,21 @@
+// Run with node tests/word_ranks.cjs
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const code = fs.readFileSync(path.join(__dirname, "../overlay/words.js"), "utf8");
+const {periods, minute, totals, visible} = vm.runInThisContext(code + "\nWordRanks;");
+const midnight = new Date(2026,11,26,0,0);
+const m = minute(midnight);
+const cfg = {period:"both", previous:true, interval:60, duration:20};
+const [day,hour] = periods(midnight,cfg);
+assert.deepEqual(day.slice(1),[m,m+1]);
+assert.deepEqual(hour.slice(1),[m-60,m]);
+assert.equal(visible(midnight,cfg),true);
+assert.equal(visible(new Date(+midnight+20000),cfg),false);
+assert.equal(visible(new Date(+midnight+300000),cfg),false);
+assert.equal(visible(new Date(+midnight+300000),{...cfg,interval:5}),true);
+const data = {[m-3]:{"блин":3},[m-2]:{"блин":2},[m-1]:{"блин":5,"ой":2},[m]:{"ой":7}};
+assert.deepEqual(totals(data,m-3,m),[["блин",10],["ой",2]]);
+assert.deepEqual(totals(data,...day.slice(1)),[["ой",7]]);
+assert.deepEqual(periods(midnight,{period:"hour"})[0].slice(1),[m,m+60]);

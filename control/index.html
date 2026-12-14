@@ -20,6 +20,8 @@
   <script src="i18n.js"></script>
   <link rel="stylesheet" href="/overlay/winter-palettes.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/overlay/words.css">
+  <link rel="stylesheet" href="words.css">
   <link rel="stylesheet" href="highlights.css">
   <link rel="stylesheet" href="streaming.css">
 </head>
@@ -40,6 +42,7 @@
 
     <nav class="tabs" role="tablist" aria-label="Разделы">
       <button id="tab-btn-counter" class="tab" type="button" role="tab" data-tab="counter" aria-controls="tab-counter">Счётчик</button>
+      <button id="tab-btn-statistics" class="tab" type="button" role="tab" data-tab="statistics" aria-controls="tab-statistics">Статистика</button>
       <button id="tab-btn-look" class="tab" type="button" role="tab" data-tab="look" aria-controls="tab-look">Оформление</button>
       <button id="tab-btn-settings" class="tab" type="button" role="tab" data-tab="settings" aria-controls="tab-settings">Настройки</button>
     </nav>
@@ -160,10 +163,11 @@
 
       <section id="mic-section" class="section" hidden>
         <label class="section-title" for="mic">Микрофон</label>
-        <div class="row">
+        <div class="row mic-devices">
           <div class="select-wrap"><select id="mic"></select></div>
-          <button id="mic-refresh" class="square-btn" type="button" title="Обновить список микрофонов">⟳</button>
+          <button id="mic-refresh" class="secondary-btn" type="button" title="Обновить список микрофонов">Обновить устройства</button>
         </div>
+        <div id="mic-scan-status" class="status-line" role="status"></div>
         <div class="meter" title="Громкость микрофона" aria-hidden="true"><div id="meter-mask" class="meter-mask"></div></div>
         <div class="row monitor-row">
           <button id="mic-monitor" class="secondary-btn" type="button" aria-pressed="false">🎧 Слушать себя</button>
@@ -172,16 +176,6 @@
         <div id="mic-status" class="status-line"></div>
       </section>
 
-      <section id="stats-section" class="section" hidden>
-        <h2 class="section-title">Статистика</h2>
-        <div id="stats-chart" class="stats-chart" aria-label="Слов за последние сессии"></div>
-        <p id="stats-summary" class="note"></p>
-        <div class="row">
-          <button id="stats-export" class="secondary-btn" type="button">Сохранить в CSV</button>
-          <button id="stats-clear" class="secondary-btn" type="button">Очистить</button>
-        </div>
-        <div id="stats-status" class="status-line"></div>
-      </section>
 
       <section id="highlights-section" class="section" hidden>
         <h2 class="section-title">Хайлайты</h2>
@@ -205,6 +199,86 @@
       </section>
     </div>
 
+    <div id="tab-statistics" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-statistics" hidden>
+      <!-- DEV-BEGIN -->
+      <section id="wr-dev" class="section" hidden>
+        <h2 class="section-title">Тестовые данные · DEV</h2>
+        <p class="note">Заменяют статистику в панели и OBS до выхода из тестового режима или перезапуска. Реальная история продолжает записываться.</p>
+        <form id="wr-generator">
+          <div class="wr-fields">
+            <label>Объём<select id="wr-preset">
+              <option value="50">Малый · 50</option>
+              <option value="1000" selected>Средний · 1 000</option>
+              <option value="100000">Огромный · 100 000</option>
+              <option value="custom">Свой объём</option>
+            </select></label>
+            <label>Количество слов<input id="wr-count" type="number" min="1" max="100000" required value="1000"></label>
+            <label class="wr-wide">Распределить за<select id="wr-hours">
+              <option value="1">Последний час</option>
+              <option value="24" selected>Последние сутки</option>
+              <option value="168">Последние 7 дней</option>
+            </select></label>
+          </div>
+          <div class="row">
+            <button type="submit" class="secondary-btn" id="wr-generate">Сгенерировать</button>
+            <button type="button" class="secondary-btn" id="wr-leave" hidden>Вернуть мои данные</button>
+          </div>
+          <div id="wr-demo-status" role="status" class="status-line"></div>
+        </form>
+      </section>
+      <!-- DEV-END -->
+      <section class="section">
+        <h2 class="section-title">Личный топ</h2>
+        <div class="wr-fields">
+          <label>Дата<input type="date" id="wr-date"></label>
+          <label>Слово на графике<select id="wr-word"></select></label>
+        </div>
+        <div class="wr-tools"><strong id="wr-window"></strong><button type="button" class="secondary-btn" id="wr-reset">Весь день</button></div>
+        <div id="wr-chart">
+          <div class="wr-grid"></div>
+          <div id="wr-bars"></div>
+          <div id="wr-selection"></div>
+          <div id="wr-start" class="wr-handle" tabindex="0" role="slider" aria-label="Начало"></div>
+          <div id="wr-end" class="wr-handle" tabindex="0" role="slider" aria-label="Конец"></div>
+        </div>
+        <div id="wr-axis"></div>
+        <div id="wr-total" translate="no"></div>
+        <div id="wr-ranking" translate="no"></div>
+        <p class="note">Учитываются совпадения из списка основного счётчика. Старые сессии без поминутной истории доступны ниже.</p>
+      </section>
+      <section class="section">
+        <div class="obs-sources">
+          <div class="obs-sources-head"><span class="obs-sources-title">Источники для OBS</span><span class="obs-sources-sub">Вставьте ссылку в источник «Браузер»</span></div>
+          <div class="obs-row">
+            <button id="wr-copy" class="obs-link" type="button"><span class="obs-name">Топ слов</span><span id="wr-url" class="obs-url"></span><span class="copy-label">Копировать</span></button>
+            <button id="wr-open" class="obs-open" type="button" title="Открыть оверлей в браузере по умолчанию" aria-label="Открыть в браузере">↗</button>
+          </div>
+        </div>
+        <div id="wr-settings" class="wr-fields">
+          <label>Вид топа<select id="wr-theme"><option value="list">Выпадающий список</option><option value="podium">Пьедестал</option><option value="ring">Кольцевая диаграмма</option></select></label>
+          <label>Слов в топе<select id="wr-size"><option value="3">3</option><option value="5">5</option><option value="10">10</option></select></label>
+          <label>Показать в OBS<select id="wr-period"><option value="day">За день</option><option value="hour">За час</option><option value="both">День и час</option></select></label>
+          <label>Выбор часа<select id="wr-previous"><option value="current">Текущий час</option><option value="previous">Прошлый час</option></select></label>
+          <label>Частота показа<select id="wr-interval"><option value="0">Всегда</option><option value="5">Каждые 5 минут</option><option value="15">Каждые 15 минут</option><option value="30">Каждые 30 минут</option><option value="60">Каждый час в :00</option></select></label>
+          <label>На экране, сек.<input type="number" id="wr-duration" min="1" max="3600" step="1" required value="10"></label>
+          <label>Появление<select id="wr-entrance"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
+          <label>Исчезновение<select id="wr-exit"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
+        </div>
+        <div id="wr-status" class="status-line" role="status"></div>
+        <div class="wr-tools"><h2 class="section-title">Предпросмотр топа</h2><button class="secondary-btn" id="wr-replay" type="button">Повторить</button></div>
+        <div id="wr-preview" class="wr-stage" translate="no"></div>
+      </section>
+      <section id="stats-section" class="section" hidden>
+        <h2 class="section-title">История сессий</h2>
+        <div id="stats-chart" class="stats-chart" aria-label="Слов за последние сессии"></div>
+        <p id="stats-summary" class="note"></p>
+        <div class="row">
+          <button id="stats-export" class="secondary-btn" type="button">Сохранить в CSV</button>
+          <button id="stats-clear" class="secondary-btn" type="button">Очистить</button>
+        </div>
+        <div id="stats-status" class="status-line"></div>
+      </section>
+    </div>
     <div id="tab-look" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-look" hidden>
       <section id="label-section" class="section" hidden>
         <h2 class="section-title">Подпись и размер</h2>
@@ -655,6 +729,9 @@
   <script src="/overlay/sound.js"></script>
   <script src="/overlay/motion.js"></script>
   <script src="control.js"></script>
+  <script src="/overlay/words.js"></script>
+  <script src="word-chart.js"></script>
+  <script src="words.js"></script>
   <script src="sections.js"></script>
   <script src="motion.js"></script>
   <script src="highlights.js"></script>

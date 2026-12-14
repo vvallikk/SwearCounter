@@ -10,27 +10,33 @@ overlay/presets.js, звуки в overlay/sounds/<id>/, стили страни�
 "events_off": ["halloween"].
 """
 
+# DEV-BEGIN
 import logging
 import os
+# DEV-END
 from dataclasses import dataclass, field
 from datetime import date
 
 from .settings import Settings
 
+# DEV-BEGIN
 log = logging.getLogger(__name__)
 
 # Подменить сегодняшнюю дату, чтобы посмотреть событие вне его окна (для разработки):
 # SWEARCOUNTER_EVENT_DATE=2026-10-31
 DATE_ENV = "SWEARCOUNTER_EVENT_DATE"
+# DEV-END
 
 
 def today() -> date:
+    # DEV-BEGIN
     raw = os.environ.get(DATE_ENV)
     if raw:
         try:
             return date.fromisoformat(raw)
         except ValueError:
             log.warning("Неверная дата в %s: %s", DATE_ENV, raw)
+    # DEV-END
     return date.today()
 
 

@@ -1,0 +1,53 @@
+/* DEV-BEGIN */
+.demo-stats #wr-dev { border-left:3px solid var(--accent); padding-left:12px }
+.demo-stats #wr-demo-status { font-weight:600; color:var(--text) }
+.demo-stats #stats-clear { display:none }
+/* DEV-END */
+.tabs .tab { font-size:clamp(11px,2.85vw,14px); padding-inline:2px; overflow-wrap:anywhere }
+.wr-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 }
+.wr-fields label { font-size:13px; color:var(--muted); min-width:0 }
+.wr-wide { grid-column:1/-1 }
+.wr-fields :is(input,select) { display:block; width:100%; min-width:0; margin-top:4px; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:7px; border-radius:7px; font:inherit; height:36px }
+[data-theme=dark] .wr-fields input { color-scheme:dark }
+.wr-fields :disabled { opacity:.55 }
+#wr-total, #wr-chart, #wr-axis, #wr-detail, #wr-ranking { font-variant-numeric:tabular-nums }
+#wr-total { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:18px 0 }
+.wr-metric { display:grid; gap:2px; padding-left:9px; border-left:2px solid var(--border); min-width:0 }
+.wr-metric:first-child { border-color:var(--accent) }
+.wr-metric span, .wr-metric small, .wr-tools, #wr-axis { font-size:12px; color:var(--muted) }
+.wr-metric span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.wr-metric strong { font-size:clamp(18px,5vw,24px); letter-spacing:-.03em }
+.wr-metric small { font-size:11px }
+.wr-tools { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:12px 0 }
+.wr-tools .section-title { margin:0 }
+.wr-tools .secondary-btn { padding:5px 10px; white-space:nowrap; font-size:12px }
+#wr-window { color:var(--text); font-size:18px; font-variant-numeric:tabular-nums }
+#wr-chart { --left:0%; --right:100%; height:130px; position:relative; margin:24px 16px 0 46px; touch-action:none; user-select:none; cursor:ew-resize }
+.wr-grid, #wr-bars { position:absolute; inset:0 }
+.wr-grid span { position:absolute; left:0; width:100%; border-bottom:1px dashed var(--border); height:0; font-size:10px; color:var(--muted); line-height:0; text-indent:-46px }
+#wr-bars { display:flex; align-items:end; gap:2px; overflow:hidden }
+.wr-column { background:linear-gradient(to top,color-mix(in srgb,var(--accent),var(--card) 26%),color-mix(in srgb,var(--accent),white 22%)); flex:1; border-radius:4px 4px 0 0 }
+#wr-selection { position:absolute; inset:0 calc(100% - var(--right)) 0 var(--left); background:color-mix(in srgb,var(--accent) 8%,transparent); pointer-events:none; border-block:1px solid color-mix(in srgb,var(--accent) 35%,transparent) }
+#wr-bars::after { content:""; position:absolute; inset:0; background:linear-gradient(to right,var(--card) var(--left),transparent var(--left) var(--right),var(--card) var(--right)); opacity:.76; pointer-events:none }
+.wr-handle { position:absolute; inset-block:-4px; width:18px; cursor:ew-resize; touch-action:none }
+#wr-start { right:calc(100% - var(--left)); border-right:2px solid var(--accent) }
+#wr-end { left:var(--right); border-left:2px solid var(--accent) }
+.wr-handle::after { content:""; position:absolute; top:calc(50% - 17px); width:13px; height:34px; background:linear-gradient(white,white) center/2px 12px no-repeat var(--accent); border-radius:6px }
+#wr-start::after { right:-2px }
+#wr-end::after { left:-2px }
+.wr-handle:is(:hover,:focus-visible)::after, .dragging .wr-handle::after { filter:brightness(1.25) }
+#wr-axis { display:flex; justify-content:space-between; margin:10px 0 12px 32px; font-size:11px }
+.wr-rank small.wr-share { width:auto }
+#wr-ranking { display:grid; gap:5px; font-size:14px; color:var(--muted) }
+.wr-rank { display:flex; align-items:center; gap:10px; color:var(--text); font:inherit; padding:7px 10px; border-radius:6px; border:1px solid transparent; background:linear-gradient(to right,color-mix(in srgb,var(--accent) 16%,transparent) var(--fill),var(--bg) 0); text-align:left }
+.wr-rank span { flex:1; overflow-wrap:anywhere }
+.wr-rank small { width:16px; color:var(--muted) }
+.wr-rank:is(:hover,[aria-pressed=true]) { border-color:var(--accent) }
+#wr-preview { flex-wrap:wrap }
+#wr-preview .wr-card { flex-basis:270px; padding:10px }
+@media(max-width:385px) {
+  .tabs { flex-wrap:wrap }
+  .tabs .tab { flex-basis:45% }
+  .tabs .tab-indicator { display:none }
+  .tabs.has-indicator .tab[aria-selected="true"] { background:var(--accent) }
+}
