@@ -363,5 +363,5 @@
 
 ---
 
-<sub>Для разработчиков: [сборка, архитектура и выпуск релизов](docs/DEVELOPMENT.md).
+<sub>Для разработчиков: [сборка, архитектура и проверка обновлений](docs/DEVELOPMENT.md).
 [Политика подписи кода · Code signing policy](docs/CODE_SIGNING.md).</sub>

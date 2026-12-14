@@ -23,3 +23,14 @@ swearcounter.log*
 /webview/
 .vscode/
 swearcounter-watch.log*
+
+# Local development notes and credentials
+/AGENTS.md
+/docs/DEV_RUN.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
