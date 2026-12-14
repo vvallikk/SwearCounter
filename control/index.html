@@ -294,7 +294,10 @@
       <section id="preset-section" class="section" hidden>
         <label class="section-title" for="preset">Оформление счётчика</label>
         <div class="preset-picker">
-          <iframe id="preset-preview" class="preset-preview" title="Превью оформления" tabindex="-1"></iframe>
+          <div class="preset-thumbnail">
+            <iframe id="preset-preview" class="preset-preview" title="Превью оформления" tabindex="-1"></iframe>
+            <button type="button" id="preview-expand" aria-haspopup="dialog" aria-label="Увеличить превью" title="Увеличить превью"><span aria-hidden="true">⛶</span></button>
+          </div>
           <div class="preset-side">
             <div class="select-wrap"><select id="preset"></select></div>
             <p id="preset-desc" class="note"></p>
@@ -328,6 +331,13 @@
           <label class="motion-label" for="transition">Смена числа</label>
           <div class="select-wrap"><select id="transition"></select></div>
           <p id="transition-desc" class="note motion-desc"></p>
+
+          <label class="motion-label" for="scene-effect">Сцена при прибавлении</label>
+          <div class="row motion-row">
+            <div class="select-wrap"><select id="scene-effect"></select></div>
+            <button id="scene-demo" class="secondary-btn" type="button">▶ Показать</button>
+          </div>
+          <p class="note motion-desc">Эффект вокруг счётчика сохраняется отдельно для каждого оформления.</p>
 
           <label class="motion-label" for="entrance">Появление и исчезновение</label>
           <div class="row motion-row">
@@ -608,6 +618,13 @@
     </div>
   </main>
 
+  <dialog id="preview-dialog" class="dialog" aria-label="Превью оформления">
+    <iframe id="preview-large" class="preset-preview" title="Превью оформления" tabindex="-1"></iframe>
+    <form method="dialog" class="row dialog-actions">
+      <button id="preview-increment" class="secondary-btn primary-btn" type="button" disabled>+1 (тест)</button>
+      <button class="secondary-btn">Закрыть</button>
+    </form>
+  </dialog>
   <dialog id="whatsnew-dialog" class="dialog whatsnew" aria-labelledby="whatsnew-title">
     <h2 id="whatsnew-title" class="section-title"></h2>
     <div class="wn-tabs" role="tablist">

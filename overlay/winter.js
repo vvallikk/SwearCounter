@@ -4,12 +4,19 @@
   const snow = document.getElementById("winter-snow");
   const garland = document.getElementById("winter-garland");
 
-  for (let index = 0; index < 24; index += 1) {
+  // Sample once per scene. Negative delays start each flake mid-flight.
+  for (let index = 0; index < 32; index += 1) {
     const flake = document.createElement("i");
-    flake.style.setProperty("--x", `${(index * 37 + 7) % 97}%`);
-    flake.style.setProperty("--fall", `${4 + (index % 5)}s`);
-    flake.style.setProperty("--delay", `-${index * 0.39}s`);
-    flake.style.setProperty("--flake-size", `${2 + (index % 4)}px`);
+    const depth = Math.random();
+    const duration = 8 - 4 * depth + Math.random() * 2;
+    const wind = (Math.random() - .5) * .46;
+    flake.style.setProperty("--x", `${Math.random() * 100}%`);
+    flake.style.setProperty("--fall", `${duration}s`);
+    flake.style.setProperty("--delay", `-${Math.random() * duration}s`);
+    flake.style.setProperty("--flake-size", `${1.5 + depth * 3.2}px`);
+    flake.style.setProperty("--wind", `${wind}em`);
+    flake.style.setProperty("--sway", `${wind / 2 + (Math.random() - .5) * .24}em`);
+    flake.style.opacity = .35 + depth * .6;
     snow.append(flake);
   }
 

@@ -474,7 +474,7 @@
     if (sizePreviewTab !== activeSizeTab) {
       sizePreviewTab = activeSizeTab;
       const show = activeSizeTab === "counter" ? "" : `&show=${activeSizeTab}`;
-      sizePreviewEl.src = `/overlay/?preview=1&mute=1${show}&preset=${encodeURIComponent(shownPreset)}`;
+      sizePreviewEl.src = previewUrl(show);
       return; // стиль уйдёт, когда страница загрузится
     }
     const win = sizePreviewEl.contentWindow;
@@ -482,7 +482,8 @@
     const scale = Number(scaleEls[activeSizeTab].value);
     win.postMessage({
       type: "style",
-      preset: shownPreset,
+      preset: winterPreviewId || shownPreset,
+      scenes: sceneChoices,
       label: activeSizeTab === "timer" ? timerLabelEl.value.trim() : activeSizeTab === "counter" ? labelTextEl.value.trim() : "",
       label_position: labelPositionEl.value,
       scale,
@@ -980,6 +981,28 @@
   let presets = builtinPresets;
   const presetEl = $("preset");
   const presetPreviewEl = $("preset-preview");
+  const previewDialog = $("preview-dialog");
+  const largePreview = $("preview-large");
+  function previewUrl(show = "") {
+    return `/overlay/?preview=1&mute=1&waitStyle=1${show}&preset=${encodeURIComponent(winterPreviewId || shownPreset)}`;
+  }
+  $("preview-expand").addEventListener("click", () => {
+    previewDialog.showModal();
+    largePreview.src = previewUrl();
+  });
+  const previewIncrement = $("preview-increment");
+  largePreview.addEventListener("load", () => {
+    if (!previewDialog.open) return;
+    sendPreviewStyle();
+    previewIncrement.disabled = false;
+  });
+  previewIncrement.addEventListener("click", () => {
+    largePreview.contentWindow?.postMessage({ type: "preview-increment" }, location.origin);
+  });
+  previewDialog.addEventListener("close", () => {
+    previewIncrement.disabled = true;
+    largePreview.removeAttribute("src");
+  });
   const presetDescEl = $("preset-desc");
   const presetOwnerEl = $("preset-owner");
   const presetStatusEl = $("preset-status");
@@ -1026,7 +1049,12 @@
     // выбранное оформление превью получит заново по событию load (sendPreviewStyle).
     // Именно src заново, а не contentWindow.location.reload(): пока iframe грузится,
     // в нём ещё about:blank, и reload перезагрузил бы пустую страницу вместо превью.
-    if (changed && presetPreviewEl.getAttribute("src")) presetPreviewEl.src = presetPreviewEl.getAttribute("src");
+    if (changed && shownPreset) {
+      presetPreviewEl.src = previewUrl("&thumbnail=1");
+      if (previewDialog.open) largePreview.src = previewUrl();
+      sizePreviewTab = null;
+      sendSizePreview();
+    }
   }
 
   // Превью загружается один раз, а стиль в нём меняется сообщением. Если бы iframe
@@ -1037,7 +1065,8 @@
     if (!win || !shownPreset) return;
     const message = {
       type: "style",
-      preset: shownPreset,
+      preset: winterPreviewId || shownPreset,
+      scenes: sceneChoices,
       label: labelTextEl.value.trim(),
       label_position: labelPositionEl.value,
       scale: Number(scaleEls.counter.value),
@@ -1046,6 +1075,7 @@
       visible: !$("tab-look").hidden, // на скрытой вкладке превью не анимируется
     };
     win.postMessage(message, location.origin);
+    if (previewDialog.open) largePreview.contentWindow?.postMessage(message, location.origin);
   }
   presetPreviewEl.addEventListener("load", sendPreviewStyle);
   document.addEventListener("tabchange", sendPreviewStyle);
@@ -1077,8 +1107,8 @@
     if (shownPreset === preset.id) return;
     const first = shownPreset === null;
     shownPreset = preset.id;
-    // Без ?size число в превью подгоняется под рамку, как в OBS.
-    if (first) presetPreviewEl.src = `/overlay/?preview=1&preset=${encodeURIComponent(preset.id)}`;
+    syncScene();
+    if (first) presetPreviewEl.src = previewUrl("&thumbnail=1");
     else sendPreviewStyle();
   }
 
@@ -1090,13 +1120,7 @@
       return false;
     }
     await loadCustomPresets();
-    showPreset(body.id);
-    presetRequests += 1;
-    try {
-      await api("POST", "/api/overlay/preset", { preset: body.id });
-    } finally {
-      presetRequests -= 1;
-    }
+    await choosePreset(body.id);
     setStatus(presetStatusEl, `Оформление «${body.title}» установлено и включено`, false, true);
     return true;
   }
@@ -1180,16 +1204,37 @@
     }
   });
 
-  presetEl.addEventListener("change", async () => {
-    const id = presetEl.value;
-    showPreset(id); // сразу, не дожидаясь сервера
+  // Отправляем выборы по порядку, чтобы старый запрос не перезаписал последний.
+  let presetQueue = Promise.resolve();
+  async function choosePreset(id) {
+    if (winterPreviewId) {
+      winterPreviewId = null;
+      sendWinterPreview();
+      setStatus(winterStatus, "");
+    }
+    showPreset(id);
     presetRequests += 1;
+    const request = presetQueue.then(() => api("POST", "/api/overlay/preset", { preset: id }));
+    const queued = request.catch(() => {});
+    presetQueue = queued;
     try {
-      await api("POST", "/api/overlay/preset", { preset: id });
-    } catch (e) {
-      setOnline(false);
+      await request;
+    } catch (error) {
+      if (presetQueue === queued) {
+        const state = await api("GET", "/api/overlay").catch(() => null);
+        if (state && presetQueue === queued) showPreset(state.preset);
+      }
+      throw error;
     } finally {
       presetRequests -= 1;
+    }
+  }
+
+  presetEl.addEventListener("change", async () => {
+    try {
+      await choosePreset(presetEl.value);
+    } catch (e) {
+      setOnline(false);
     }
   });
 
@@ -1313,6 +1358,69 @@
 
   // --- Анимации переходов оверлея (overlay/motion.js) ---
   const MOTION = window.OVERLAY_MOTION;
+  const sceneEl = $("scene-effect");
+  const sceneOptions = [
+    ["default", "По оформлению", "Theme default"],
+    ["none", "Без эффекта", "No effect"],
+    ["bleep", "Запикано", "Bleeped"],
+    ["interference", "Срыв сигнала", "Signal break"],
+    ["warning", "Перегрузка", "Overload"],
+    ["shadow", "Затемнение", "Blackout"],
+    ["pulse", "Мягкая вспышка", "Soft flash"],
+    ["ripple", "Круги света", "Light ripples"],
+    ["sweep", "Световой блик", "Light sweep"],
+    ["outline", "Светящийся контур", "Glowing outline"],
+    ["sparks", "Искры", "Sparks"],
+    ["rays", "Лучи", "Sunburst"],
+    ["snowburst", "❄ Снежный вихрь", "❄ Snow flurry", "new-year"],
+    ["aurora", "❄ Северное сияние", "❄ Northern lights", "new-year"],
+    ["festive", "❄ Праздничные огни", "❄ Festive lights", "new-year"],
+  ];
+  let sceneChoices = {};
+  let sceneQueue = Promise.resolve();
+  let scenePending = 0;
+
+  function syncScene() {
+    const options = sceneOptions.filter(([, , , event]) => !event || activeEvents.includes(event));
+    const choice = sceneChoices[winterPreviewId || shownPreset];
+    sceneEl.replaceChildren(...options.map(([id, ru, en]) =>
+      new Option(document.documentElement.lang === "en" ? en : ru, id)));
+    sceneEl.value = options.some(([id]) => id === choice) ? choice : "default";
+  }
+
+  function demoScene() {
+    for (const frame of [presetPreviewEl, ...(previewDialog.open ? [largePreview] : [])]) {
+      frame.contentWindow?.postMessage({ type: "scene-demo" }, location.origin);
+    }
+  }
+  $("scene-demo").addEventListener("click", demoScene);
+  sceneEl.addEventListener("change", () => {
+    const preset = winterPreviewId || shownPreset;
+    const effect = sceneEl.value;
+    sceneChoices[preset] = effect;
+    sendPreviewStyle();
+    demoScene();
+    scenePending++;
+    sceneQueue = sceneQueue.then(async () => {
+      try {
+        const state = await api("POST", "/api/overlay/scene", { preset, effect });
+        if (scenePending === 1) sceneChoices = state.scenes || {};
+        setStatus($("motion-status"), "");
+      } catch (e) {
+        setStatus($("motion-status"), e.message, true);
+        if (scenePending === 1) {
+          const state = await api("GET", "/api/overlay").catch(() => null);
+          if (state && scenePending === 1) sceneChoices = state.scenes || {};
+        }
+      } finally {
+        if (--scenePending === 0) {
+          syncScene();
+          sendPreviewStyle();
+        }
+      }
+    });
+  });
+
   const transitionEl = $("transition");
   const entranceEl = $("entrance");
   const autohideEl = $("autohide");
@@ -1371,6 +1479,11 @@
   function showServerMotion(msg) {
     if (!MOTION || typeof msg.transition !== "string") return; // сервер старее страницы
     $("motion-section").hidden = false;
+    if (!scenePending && JSON.stringify(sceneChoices) !== JSON.stringify(msg.scenes || {})) {
+      sceneChoices = msg.scenes || {};
+      syncScene();
+      sendPreviewStyle();
+    }
     if (motionRequests > 0) return;
     const key = `${msg.transition}|${msg.entrance}|${msg.autohide}`;
     if (key === shownMotion) return;
@@ -2284,7 +2397,9 @@
   }
 
   function sendWinterPreview() {
+    syncScene();
     liveCount.contentWindow?.postMessage({ type: "winter-preview", preset: winterPreviewId }, location.origin);
+    sendPreviewStyle();
   }
 
   for (const select of [winterPalette, winterEffects]) {
@@ -2318,6 +2433,7 @@
   function showEvents(state) {
     const before = activeEvents.join();
     activeEvents = state.active || [];
+    syncScene();
     if (winterPreviewId && !activeEvents.includes("new-year")) {
       winterPreviewId = null;
       sendWinterPreview();
@@ -2350,17 +2466,8 @@
     const preset = id === "new-year" ? selectedWinterPreset() : builtinPresets.find((entry) => entry.event === id);
     button.disabled = true;
     try {
-      presetRequests += 1;
-      try {
-        await api("POST", "/api/overlay/preset", { preset: preset.id });
-      } finally {
-        presetRequests -= 1;
-      }
-      if (id === "new-year" && winterPreviewId === preset.id) {
-        winterPreviewId = null;
-        sendWinterPreview();
-      }
-      showPreset(preset.id);
+      await choosePreset(preset.id);
+      if (shownPreset !== preset.id || winterPreviewId) return;
       const sound = await api("GET", "/api/sound");
       const ids = sound.event_sounds.filter((entry) => entry.id.startsWith(id + ":")).map((entry) => entry.id);
       if (ids.length) {
