@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+# DEV-BEGIN
 import sounddevice as sd
 import uvicorn
+# DEV-END
 from fastapi import FastAPI
 
 from . import __version__, i18n
@@ -57,8 +59,10 @@ log = logging.getLogger("app")
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Счётчик матов (и любых других слов) по голосу")
     parser.add_argument("--device", help="номер или часть названия микрофона (по умолчанию системный)")
+    # DEV-BEGIN
     parser.add_argument("--list-devices", action="store_true", help="показать устройства и выйти")
     parser.add_argument("--console", action="store_true", help="без окна: адреса и лог в консоли (для разработки)")
+    # DEV-END
     parser.add_argument(AUTOSTART_ARG, action="store_true", help="запуск с Windows: сразу свернуться в трей")
     parser.add_argument(WATCH_ARG, action="store_true", help="ждать запуска OBS или трансляции (см. app/watcher.py)")
     return parser.parse_args(argv)
@@ -101,11 +105,7 @@ def bind_socket(host: str, first_port: int, attempts: int) -> socket.socket:
 
 
 def setup_logging(log_file: Path | None) -> None:
-    """Лог в консоль (если она есть) и, для оконного режима, в файл рядом с exe.
-
-    Распознанный текст пишется на уровне DEBUG и виден только в консоли (--console):
-    в файл журнала сказанное не попадает.
-    """
+    """Лог в консоль и в файл рядом с exe."""
     handlers: list[logging.Handler] = []
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler())
@@ -114,8 +114,10 @@ def setup_logging(log_file: Path | None) -> None:
             RotatingFileHandler(log_file, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")
         )
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, datefmt="%H:%M:%S", handlers=handlers, force=True)
+    # DEV-BEGIN
     if log_file is None:
         logging.getLogger("app").setLevel(logging.DEBUG)
+    # DEV-END
 
 
 @dataclass
@@ -213,6 +215,7 @@ def prepare(args: argparse.Namespace) -> Prepared:
     return Prepared(app, sock, hub.counter.value, model_missing=model is None, updater=updater, settings=settings)
 
 
+# DEV-BEGIN
 def run_console(prepared: Prepared) -> None:
     port = prepared.port
     print(f"Счётчик матов {__version__}")
@@ -227,10 +230,12 @@ def run_console(prepared: Prepared) -> None:
 
     server = uvicorn.Server(uvicorn.Config(prepared.app, log_level="warning"))
     server.run(sockets=[prepared.sock])
+# DEV-END
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    # DEV-BEGIN
     if args.list_devices:
         print(sd.query_devices())
         return
@@ -240,6 +245,7 @@ def main(argv: list[str] | None = None) -> None:
         setup_logging(None)
         run_console(prepare(args))
         return
+    # DEV-END
 
     if args.watch:
         from . import watcher

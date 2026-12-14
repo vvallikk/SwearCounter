@@ -319,6 +319,9 @@ select:focus-visible { border-color: var(--accent); outline-offset: 0; }
   will-change: transform;
 }
 .monitor-row { margin-top: 10px; flex-wrap: wrap; }
+.mic-devices { flex-wrap: wrap; }
+.mic-devices .select-wrap { flex-basis: 210px; }
+#mic-scan-status:empty { margin: 0; }
 #mic-monitor[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); }
 .monitor-row .note { margin: 0; flex: 1; min-width: 160px; }
 

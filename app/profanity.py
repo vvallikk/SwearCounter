@@ -155,8 +155,10 @@ class SwearTracker:
             self._timer.cancel()
             self._timer = None
         found = self.find(text)
+        # DEV-BEGIN
         # Сказанное не пишем в журнал на диске: текст виден только в консоли разработчика (DEBUG).
         log.debug("Распознано: %r", text)
+        # DEV-END
         log.info("Фраза: найдено %d, уже засчитано по ходу фразы: %d", len(found), self.counted)
         words = self._take_new(found)
         self._forget()
@@ -168,7 +170,9 @@ class SwearTracker:
         self._timer = None  # дальше не отменяем: засчитанное уже не вернуть
         words = self._take_new(self.find(self.partial))
         if words:
+            # DEV-BEGIN
             log.debug("Промежуточный текст: %r", self.partial)
+            # DEV-END
             log.info("Засчитано по ходу фразы: %d", len(words))
             await self.add(words)
 

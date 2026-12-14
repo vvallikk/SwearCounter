@@ -10,11 +10,36 @@ import io
 import json
 import logging
 import os
+# DEV-BEGIN
+import random
+# DEV-END
 import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+
+# DEV-BEGIN
+class DemoChoice(BaseModel):
+    count: int = Field(ge=1, le=100_000, strict=True)
+    hours: Literal[1, 24, 168] = 24
+# DEV-END
+
+
+class WordDisplay(BaseModel):
+    size: Literal[3, 5, 10] = 5
+    theme: Literal["list", "podium", "ring"] = "list"
+    period: Literal["day", "hour", "both"] = "day"
+    interval: Literal[0, 5, 15, 30, 60] = 0
+    duration: int = Field(default=10, ge=1, le=3600, strict=True)
+    entrance: Literal["none", "fade", "slide", "zoom"] = "slide"
+    exit: Literal["none", "fade", "slide", "zoom"] = "fade"
+    previous: bool = False
+    language: Literal["ru", "en"] = "ru"
 
 log = logging.getLogger(__name__)
 
@@ -28,11 +53,12 @@ class Stats:
         """path=None — только в памяти (тесты)."""
         self._path = Path(path) if path is not None else None
         self._clock = clock
+        self.display = WordDisplay()
         self.sessions: list[dict] = self._load()
         self._current: dict | None = None  # текущая сессия, заводится при первом слове
 
     def add(self, delta: int, words: list[str] = ()) -> None:
-        now = round(self._clock())
+        now = int(self._clock())
         if self._current is None:
             self._current = {"start": now, "end": now, "count": 0, "words": {}}
             self.sessions.append(self._current)
@@ -42,6 +68,22 @@ class Stats:
         session["count"] += delta
         for word in words:
             session["words"][word] = session["words"].get(word, 0) + 1
+            bucket = session.setdefault("minutes", {}).setdefault(str(now // 60), {})
+            bucket[word] = bucket.get(word, 0) + 1
+        self._save()
+
+    def minutes(self, start: int, end: int) -> dict[int, Counter]:
+        """Unix minutes, half-open range. Legacy sessions have no time detail."""
+        result = {}
+        for session in self.sessions:
+            for key, counts in session.get("minutes", {}).items():
+                minute = int(key)
+                if start <= minute < end:
+                    result.setdefault(minute, Counter()).update(counts)
+        return result
+
+    def configure(self, display: WordDisplay) -> None:
+        self.display = display
         self._save()
 
     def new_session(self) -> None:
@@ -89,6 +131,10 @@ class Stats:
             return []
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
+            try:
+                self.display = WordDisplay.model_validate(data["display"])
+            except (ValidationError, KeyError):
+                pass
             return [_clean_session(s) for s in data["sessions"]][-MAX_SESSIONS:]
         except FileNotFoundError:
             return []
@@ -102,16 +148,44 @@ class Stats:
         # Как в counter.py: временный файл и замена, чтобы не получить битый json.
         tmp = self._path.with_suffix(".json.tmp")
         try:
-            tmp.write_text(json.dumps({"sessions": self.sessions}, ensure_ascii=False), encoding="utf-8")
+            data = {"sessions": self.sessions, "display": self.display.model_dump()}
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self._path)
         except OSError as e:
             log.error("Не удалось сохранить статистику в %s: %s", self._path, e)
 
 
+# DEV-BEGIN
+def demo_stats(choice: DemoChoice) -> Stats:
+    """Generate an isolated history ending now, with one session per hour."""
+    words = "блин ой упс ничего-себе эх ну ладно вообще короче невероятно действительно достопримечательность".split()
+    rng = random.Random()  # noqa: S311 - synthetic word frequencies only
+    rng.shuffle(words)
+    now = int(time.time())
+    first = now - choice.hours * 3600 + 1
+    stamps = sorted(rng.randint(first, now) for _ in range(choice.count - 1))
+    stamps.append(now)
+    current = first
+    result = Stats(clock=lambda: current)
+    for stamp in stamps:
+        if stamp // 3600 != current // 3600:
+            result.new_session()
+        current = stamp
+        result.add(1, [rng.choice(words[:rng.randint(1, len(words))])])
+    return result
+# DEV-END
+
+
 def _clean_session(s: dict) -> dict:
     """Сессия из файла; что-то не то — ValueError/TypeError, и файл не читается целиком."""
     words = {str(word): int(n) for word, n in s["words"].items()}
-    return {"start": int(s["start"]), "end": int(s["end"]), "count": int(s["count"]), "words": words}
+    session = {"start": int(s["start"]), "end": int(s["end"]), "count": int(s["count"]), "words": words}
+    if "minutes" in s:
+        session["minutes"] = {
+            str(int(key)): {str(word): int(n) for word, n in counts.items()}
+            for key, counts in s["minutes"].items()
+        }
+    return session
 
 
 def _local_time(ts: int) -> str:

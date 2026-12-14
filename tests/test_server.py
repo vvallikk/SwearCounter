@@ -962,6 +962,7 @@ def test_open_overlay_in_browser(client, monkeypatch):
 @pytest.mark.parametrize(
     ("show", "expected"),
     [("timer", "http://localhost/overlay/?show=timer"), ("goal", "http://localhost/overlay/?show=goal"),
+     ("words", "http://localhost/overlay/?show=words"),
      ("x&evil=1", "http://localhost/overlay/")],
 )
 def test_open_overlay_separate_source(client, monkeypatch, show, expected):

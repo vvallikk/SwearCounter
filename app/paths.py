@@ -7,7 +7,8 @@
 import sys
 from pathlib import Path
 
-if getattr(sys, "frozen", False):
+FROZEN = bool(getattr(sys, "frozen", False))
+if FROZEN:
     # Собранный exe: ресурсы (overlay, control) PyInstaller кладёт в sys._MEIPASS,
     # а изменяемые файлы (counter.json, wordlists) храним рядом с exe.
     DATA_DIR = Path(sys.executable).resolve().parent

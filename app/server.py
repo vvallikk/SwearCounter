@@ -26,9 +26,12 @@ from .custom_presets import MAX_PACK_BYTES, CustomPresets
 from .events import EVENT_PRESETS, Events
 from .extra_counters import CounterError, ExtraCounters
 from .obs_link import ObsLink
-from .paths import CONTROL_DIR, OVERLAY_DIR
+from .paths import CONTROL_DIR, FROZEN, OVERLAY_DIR
 from .settings import Settings
-from .stats import Stats
+from .stats import Stats, WordDisplay
+# DEV-BEGIN
+from .stats import DemoChoice, demo_stats
+# DEV-END
 from .sound import MAX_SOUND_BYTES, Sound
 from .timer import NoSwearTimer
 from .stt.cloud import PROVIDERS, clean_key
@@ -990,10 +993,10 @@ def create_app(
     async def open_overlay(request: Request, show: str | None = None):
         """Открывает оверлей в браузере по умолчанию: окно программы само вкладки не открывает.
 
-        show — отдельный источник оверлея (timer, goal); любое другое значение игнорируется.
+        show — отдельный источник оверлея (timer, goal, words); любое другое значение игнорируется.
         """
         url = f"{request.base_url}overlay/"
-        if show in ("timer", "goal"):
+        if show in ("timer", "goal", "words"):
             url += f"?show={show}"
         await asyncio.to_thread(webbrowser.open, url)
         return {"url": url}
@@ -1069,17 +1072,69 @@ def create_app(
         hub.extra.reset(counter_id)
         return await counters_changed()
 
+    # DEV-BEGIN
+    demo: Stats | None = None
+    demo_count = 0
+    # DEV-END
+
+    def viewed_stats() -> Stats:
+        # DEV-BEGIN
+        if demo is not None:
+            return demo
+        # DEV-END
+        return hub.stats
+
+    # DEV-BEGIN
+    if not FROZEN:
+        @app.post("/api/stats/demo")
+        async def generate_demo(choice: DemoChoice):
+            nonlocal demo, demo_count
+            generated = await asyncio.to_thread(demo_stats, choice)
+            generated.configure(viewed_stats().display)
+            demo = generated
+            demo_count = choice.count
+            return demo.state()
+
+        @app.delete("/api/stats/demo")
+        async def leave_demo():
+            nonlocal demo, demo_count
+            demo = None
+            demo_count = 0
+            return hub.stats.state()
+    # DEV-END
+
+    @app.get("/api/stats/words")
+    async def word_history(start: int, end: int):
+        if not 0 < end - start <= 1500:
+            raise HTTPException(400, "Invalid minute range")
+        data = {"minutes": viewed_stats().minutes(start, end), "display": viewed_stats().display}
+        # DEV-BEGIN
+        if not FROZEN:
+            data["demo"] = demo_count
+        # DEV-END
+        return data
+
+    @app.post("/api/stats/display")
+    async def word_display(choice: WordDisplay):
+        viewed_stats().configure(choice)
+        return choice
+
     @app.get("/api/stats")
     async def get_stats():
-        return hub.stats.state()
+        return viewed_stats().state()
 
     @app.post("/api/stats/export")
     async def export_stats():
         """Сохраняет историю сессий таблицей CSV в «Загрузки» и показывает её в Проводнике."""
-        path = downloads_dir() / "swearcounter-stats.csv"
+        filename = "swearcounter-stats.csv"
+        # DEV-BEGIN
+        if demo is not None:
+            filename = "swearcounter-demo.csv"
+        # DEV-END
+        path = downloads_dir() / filename
         try:
             # utf-8-sig: с BOM Excel открывает кириллицу без кракозябр.
-            await asyncio.to_thread(path.write_text, hub.stats.csv(), encoding="utf-8-sig", newline="")
+            await asyncio.to_thread(path.write_text, viewed_stats().csv(), encoding="utf-8-sig", newline="")
         except OSError as e:
             raise HTTPException(500, f"Не удалось сохранить таблицу: {e}") from None
         log.info("Статистика сохранена в %s", path)
@@ -1091,6 +1146,10 @@ def create_app(
 
     @app.delete("/api/stats")
     async def clear_stats():
+        # DEV-BEGIN
+        if demo is not None:
+            raise HTTPException(409, "Exit demo mode first")
+        # DEV-END
         hub.stats.clear()
         return hub.stats.state()
 
@@ -1539,6 +1598,10 @@ def create_app(
             PageFiles(directory=custom_presets.directory, check_dir=False),
             name="custom-presets",
         )
+    @app.get("/overlay/words.html")
+    async def legacy_word_overlay():
+        return RedirectResponse("/overlay/?show=words")
+
     app.mount("/overlay", PageFiles(directory=OVERLAY_DIR, html=True), name="overlay")
     app.mount("/control", PageFiles(directory=CONTROL_DIR, html=True), name="control")
     return app

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from app import __version__  # noqa: E402
 from scripts.licenses import build_notices  # noqa: E402
+from scripts.release_sources import verify_release  # noqa: E402
 
 DIST = ROOT / "dist"
 APP_DIR = DIST / "SwearCounter"
@@ -65,6 +66,7 @@ def main() -> None:
 
 
 def pack() -> None:
+    verify_release(APP_DIR / "_internal")
     archive = shutil.make_archive(str(ARCHIVE), "zip", root_dir=DIST, base_dir=APP_DIR.name)
     size_mb = Path(archive).stat().st_size / 1024 / 1024
     print(f"Готово: {APP_DIR}\nАрхив:  {archive} ({size_mb:.1f} МБ)")

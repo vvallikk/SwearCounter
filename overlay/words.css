@@ -1,0 +1,40 @@
+[data-show="words"] #counter, #stage[hidden] { display:none }
+[data-show="words"] body { display:block }
+[data-show="words"] #stage { width:100%; transform-origin:top left }
+.wr-stage:not([hidden]) { display:flex; gap:12px; align-items:start; justify-content:center }
+.wr-card {
+  flex:1; min-width:0; max-width:440px; padding:16px; border-radius:18px;
+  color:#f6fafc; background:#101a29f5; border:1px solid #ffffff24;
+  font:600 18px/1.2 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums;
+  box-sizing:border-box; container-type:inline-size;
+}
+.wr-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:12px; font-size:clamp(14px,6cqw,26px) }
+.wr-head span { font-size:.72em; color:#87eadb }
+.wr-row { position:relative; display:flex; align-items:center; gap:8px; padding:7px 4px; font-size:clamp(13px,5cqw,22px) }
+.wr-row b { color:var(--ink); width:1.4em; text-align:center }
+.wr-row span { flex:1; min-width:0; overflow-wrap:anywhere }
+.wr-row strong { color:white }
+.wr-list .wr-row::after { content:""; position:absolute; bottom:0; left:0; height:2px; width:var(--share); background:var(--ink); border-radius:4px }
+.wr-empty { color:#b6c8d8; font-size:.85em }
+.wr-viewport { overflow:hidden }
+.wr-track { display:flow-root }
+.wr-list .wr-row { min-height:clamp(40px,14cqw,65px); box-sizing:border-box }
+.wr-steps { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:stretch; gap:5px; padding-bottom:2px }
+.wr-steps .wr-row {
+  --lift:clamp(16px,5cqw,26px);
+  display:grid; grid-template-rows:auto 1fr auto; justify-items:center; align-items:center;
+  text-align:center; gap:6px; min-width:0; padding:9px 2px;
+  margin-top:calc(var(--lift)*var(--i)); border-radius:12px 12px 4px 4px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 18%,transparent),color-mix(in srgb,var(--ink) 5%,transparent));
+  box-shadow:inset 0 2px var(--ink);
+  font-size:clamp(11px,4.3cqw,19px);
+}
+.wr-steps .wr-row:nth-child(2) { order:-1 }
+.wr-steps b { width:1.75em; line-height:1.75; border-radius:50%; color:#122031; background:var(--ink) }
+.wr-steps span { max-width:100%; min-width:0; text-wrap:balance }
+.wr-steps strong { color:var(--ink); font-size:clamp(12px,4.9cqw,21px); overflow-wrap:anywhere; max-width:100% }
+.wr-steps + .wr-list { padding-top:8px }
+.wr-ring { width:36%; aspect-ratio:1; border-radius:50%; margin:auto; display:grid; place-items:center }
+.wr-ring strong { background:#101a29; width:75%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; font-size:6cqw }
+.wr-card.ring .wr-row::after { display:none }
+.wr-card.ring .wr-row { border-left:4px solid var(--ink); padding-block:4px }

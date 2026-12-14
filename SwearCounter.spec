@@ -2,6 +2,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import re
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
@@ -43,15 +44,20 @@ version_info = VSVersionInfo(
     ],
 )
 
+sys.path.insert(0, SPECPATH)
+from scripts.release_sources import prepare_sources, verify_release
+
+stage = prepare_sources(Path(SPECPATH), Path(workpath))
+sys.path.insert(0, str(stage))
 a = Analysis(
-    ["swearcounter.py"],
+    [str(stage / "swearcounter.py")],
     pathex=[],
     # libvosk.dll, onnxruntime.dll и библиотеки sherpa-onnx лежат внутри пакетов;
     # PyInstaller сам их не находит.
     binaries=collect_dynamic_libs("vosk") + collect_dynamic_libs("sherpa_onnx"),
     # Ресурсы только для чтения; изменяемые файлы (wordlists, models, sounds, настройки)
     # лежат рядом с exe — см. app/paths.py.
-    datas=[("overlay", "overlay"), ("control", "control"), ("assets", "assets"), ("wordlists", "wordlists"),
+    datas=[(str(stage / "overlay"), "overlay"), (str(stage / "control"), "control"), ("assets", "assets"), ("wordlists", "wordlists"),
            ("docs/releases", "docs/releases")],
     # uvicorn выбирает реализации протоколов по строкам, их импорты не видны статически.
     hiddenimports=collect_submodules("uvicorn") + ["webview.platforms.winforms", "webview.platforms.edgechromium", "pystray._win32"],
@@ -96,3 +102,4 @@ exe = EXE(
     version=version_info,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="SwearCounter")
+verify_release(Path(DISTPATH) / "SwearCounter" / "_internal")

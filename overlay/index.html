@@ -6,6 +6,7 @@
     // Скрываем до первой отрисовки, сохраняя размеры для измерения текста.
     {
       const query = new URLSearchParams(location.search);
+      if (query.get("show") === "words") document.documentElement.dataset.show = "words";
       if (window.parent !== window && query.get("preview") === "1" && query.get("waitStyle") === "1") {
         document.documentElement.style.opacity = "0";
       }
@@ -14,8 +15,10 @@
   <title>Счётчик матов — оверлей</title>
   <link rel="stylesheet" href="winter-palettes.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="words.css">
 </head>
 <body>
+  <main id="stage" class="wr-stage" hidden></main>
   <div id="counter" class="counter">
     <span id="glow" class="glow"></span>
     <div id="winter-scene" class="winter-scene" aria-hidden="true">
@@ -33,6 +36,8 @@
   <script src="sound.js"></script>
   <script src="motion.js"></script>
   <script src="winter.js"></script>
+  <script src="words.js"></script>
+  <script src="words-source.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

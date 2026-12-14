@@ -266,6 +266,9 @@
   }
   bindCopyLink($("overlay-url"), overlayUrl);
   bindCopyLink($("timer-url"), timerOverlayUrl);
+  const wordUrl = overlayUrl + "?show=words";
+  $("wr-url").textContent = wordUrl;
+  bindCopyLink($("wr-copy"), wordUrl);
   bindCopyLink($("goal-url"), goalOverlayUrl);
 
   // --- Дополнительные счётчики: свой список слов, счёт и оверлей (?counter=<id>) ---
@@ -570,7 +573,11 @@
       : "Пока пусто: сессия начинается с первого слова после запуска или сброса.";
     if (state.top.length) text += ` · чаще всего: ${state.top.slice(0, 5).map(([w, c]) => `${w} ${c}`).join(", ")}`;
     $("stats-summary").textContent = text;
-    $("stats-export").disabled = $("stats-clear").disabled = !n;
+    $("stats-export").disabled = !n;
+    $("stats-clear").disabled = !n;
+    // DEV-BEGIN
+    if (document.body.classList.contains("demo-stats")) $("stats-clear").disabled = true;
+    // DEV-END
   }
 
   async function loadStats() {
@@ -581,6 +588,9 @@
     }
   }
 
+  // DEV-BEGIN
+  document.addEventListener("statschange", loadStats);
+  // DEV-END
   // Счёт меняется часто: статистику перечитываем не чаще раза в пару секунд.
   function refreshStatsSoon() {
     if (statsTimer === null) statsTimer = setTimeout(() => { statsTimer = null; loadStats(); }, 2000);
@@ -642,6 +652,7 @@
   }
   bindOpen($("overlay-open"), "", overlayUrl);
   bindOpen($("timer-open"), "timer", timerOverlayUrl);
+  bindOpen($("wr-open"), "words", wordUrl);
   bindOpen($("goal-open"), "goal", goalOverlayUrl);
 
   // --- Состояние распознавания (микрофон и модель) ---
@@ -695,8 +706,13 @@
     micMonitorBtn.textContent = on ? "⏹ Остановить прослушивание" : "🎧 Слушать себя";
   }
 
-  async function loadDevices() {
+  const scanStatus = $("mic-scan-status");
+  let scanTimer;
+  async function loadDevices(manual = false) {
+    clearTimeout(scanTimer);
+    setStatus(scanStatus, manual ? "Поиск микрофонов…" : "");
     micRefreshBtn.disabled = true;
+    micEl.disabled = true;
     try {
       const { devices, default: def, selected } = await api("GET", "/api/devices");
       const options = [new Option(def ? `По умолчанию — ${def}` : "По умолчанию (системный)", "")];
@@ -709,14 +725,21 @@
       }
       micEl.replaceChildren(...options);
       micEl.value = selected ?? "";
+      if (!devices.length) {
+        setStatus(scanStatus, "Микрофоны не найдены", true);
+      } else if (manual) {
+        setStatus(scanStatus, `Найдено микрофонов: ${devices.length}`, false, true);
+        scanTimer = setTimeout(() => setStatus(scanStatus, ""), 4000);
+      }
     } catch (e) {
-      // нет связи с сервером: список обновится при переподключении
+      setStatus(scanStatus, "Не удалось обновить список микрофонов", true);
     } finally {
       micRefreshBtn.disabled = false;
+      micEl.disabled = false;
     }
   }
 
-  micRefreshBtn.addEventListener("click", loadDevices);
+  micRefreshBtn.addEventListener("click", () => loadDevices(true));
   micEl.addEventListener("change", async () => {
     showMonitor(false); // новый микрофон начинаем без прослушивания
     setStatus(micStatusEl, "Переключение микрофона…");
