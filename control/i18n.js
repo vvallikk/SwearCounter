@@ -152,6 +152,9 @@
     // Раздел «Анимации» (overlay/motion.js, control/motion.js)
     "Анимации": "Animations",
     "Смена числа": "Number change",
+    "Сцена при прибавлении": "Scene on increment",
+    "Эффект вокруг счётчика сохраняется отдельно для каждого оформления.": "The effect around the counter is saved separately for each theme.",
+    "Недоступная анимация сцены": "Scene animation unavailable",
     "Появление и исчезновение": "Appear and disappear",
     "▶ Показать": "▶ Show",
     "Автоскрытие": "Auto-hide",
@@ -218,6 +221,7 @@
     "Файл пустой": "The file is empty",
     "Оформление счётчика": "Counter look",
     "Превью оформления": "Look preview",
+    "Увеличить превью": "Enlarge preview",
     "Установить оформление…": "Install a look…",
     "Установить по ссылке…": "Install from a link…",
     "📦 Сохранить архивом": "📦 Save as archive",

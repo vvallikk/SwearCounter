@@ -2,6 +2,7 @@
 
 import re
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -1187,3 +1188,32 @@ def test_foreign_site_cannot_set_cloud_key(client, settings):
     )
     assert response.status_code == 403
     assert settings.get("cloud_keys") is None
+
+def test_scene_effects_per_theme(client, settings_path):
+    url = "/api/overlay/scene"
+    with client.websocket_connect("ws://localhost/ws") as ws:
+        skip_greeting(ws)
+        assert client.post(url, json={"preset": "classic", "effect": "none"}).is_success
+        assert ws.receive_json()["scenes"] == {"classic": "none"}
+    state = client.post(url, json={"preset": "neon", "effect": "sparks"}).json()
+    assert state["scenes"] == {"classic": "none", "neon": "sparks"}
+    assert state["transition"] == "roll"
+    assert Settings(settings_path).get("overlay_scenes") == state["scenes"]
+    reset = client.post(url, json={"preset": "neon", "effect": "default"})
+    assert reset.json()["scenes"] == {"classic": "none"}
+    for preset, effect in [("../bad", "none"), ("classic", "invalid")]:
+        assert client.post(url, json={"preset": preset, "effect": effect}).status_code == 400
+    assert client.get("/api/overlay").json()["scenes"] == {"classic": "none"}
+
+
+def test_scene_winter_window(client, event_day):
+    url = "/api/overlay/scene"
+    for effect in ("snowburst", "aurora", "festive"):
+        body = {"preset": "classic", "effect": effect}
+        event_day(date(2027, 1, 14))
+        assert client.post(url, json=body).json()["scenes"]["classic"] == effect
+        event_day(date(2027, 1, 15))
+        assert "scenes" not in client.get("/api/overlay").json()
+        assert client.post(url, json=body).status_code == 400
+        event_day(date(2027, 12, 14))
+        assert client.get("/api/overlay").json()["scenes"]["classic"] == effect

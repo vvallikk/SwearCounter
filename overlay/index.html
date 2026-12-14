@@ -2,6 +2,15 @@
 <html lang="ru" data-preset="classic">
 <head>
   <meta charset="utf-8">
+  <script>
+    // Скрываем до первой отрисовки, сохраняя размеры для измерения текста.
+    {
+      const query = new URLSearchParams(location.search);
+      if (window.parent !== window && query.get("preview") === "1" && query.get("waitStyle") === "1") {
+        document.documentElement.style.opacity = "0";
+      }
+    }
+  </script>
   <title>Счётчик матов — оверлей</title>
   <link rel="stylesheet" href="winter-palettes.css">
   <link rel="stylesheet" href="style.css">

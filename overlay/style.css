@@ -36,6 +36,7 @@ body {
   line-height: 1;
 }
 
+:root[data-thumbnail] .counter { flex: none; width: max-content; }
 :root[data-label-position="right"] .counter { flex-direction: row-reverse; }
 :root[data-label-position="top"] .counter { flex-direction: column; gap: calc(var(--size) * 0.05); }
 :root[data-label-position="bottom"] .counter { flex-direction: column-reverse; gap: calc(var(--size) * 0.05); }
@@ -85,22 +86,32 @@ body {
 }
 :root[data-winter-effects="snow"] .winter-garland,
 :root[data-winter-effects="lights"] .winter-snow { display: none; }
-.winter-snow { position: absolute; inset: .14em 0 0; overflow: hidden; }
+.winter-snow {
+  position: absolute;
+  inset: .14em 0 0;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, black 14% 80%, transparent);
+}
 .winter-snow i {
   position: absolute;
-  top: -6px;
+  top: 0;
   left: var(--x);
   width: var(--flake-size);
+  height: 100%;
+  animation: winter-fall var(--fall) var(--delay) linear infinite;
+}
+.winter-snow i::before {
+  content: "";
+  display: block;
   height: var(--flake-size);
   border-radius: 50%;
   background: var(--winter-flake);
   box-shadow: 0 0 4px var(--winter-glow);
-  animation: winter-fall var(--fall) var(--delay) linear infinite;
 }
 @keyframes winter-fall {
-  0% { top: -6px; opacity: 0; }
-  12%, 80% { opacity: .8; }
-  100% { top: 100%; transform: translateX(.2em); opacity: 0; }
+  0% { transform: translate(0, -6px); }
+  50% { transform: translate(var(--sway), calc(50% - 3px)); }
+  100% { transform: translate(var(--wind), 100%); }
 }
 .winter-garland { position: absolute; inset: .02em 0 auto; height: .42em; }
 .winter-garland::before {
@@ -599,4 +610,202 @@ body {
   text-shadow:
     calc(var(--size) * -0.04) 0 0 rgba(255, 0, 80, 0.85),
     calc(var(--size) * 0.04) 0 0 rgba(0, 230, 255, 0.85);
+}
+
+/* Independent increment effects. No transforms on the counter or number. */
+.increment-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  font-size: var(--size);
+  color: var(--winter-glow, var(--color));
+  container-type: inline-size;
+  animation: scene-life 1150ms linear both;
+}
+@keyframes scene-life {
+  0%, 100% { opacity: 0; }
+  9%, 58% { opacity: 1; }
+}
+.increment-scene::before, .increment-scene::after {
+  position: absolute;
+  /* Size accents against the full label + count, with a cap for wide labels. */
+  --accent-size: max(26px, clamp(1em, 16cqw, 1.65em));
+  inset: calc(-.12 * var(--accent-size));
+  border-radius: .2em;
+}
+.increment-scene[data-effect="pulse"]::before {
+  content: "";
+  inset: min(-55%, -18px) -28%;
+  background: radial-gradient(ellipse, currentColor 12%, transparent 70%);
+  animation: scene-expand 960ms ease-out both;
+}
+.increment-scene[data-effect="ripple"]::before,
+.increment-scene[data-effect="ripple"]::after {
+  content: "";
+  border: max(2px, calc(.03 * var(--accent-size))) solid;
+  border-radius: 50%;
+  box-shadow: 0 0 max(3px, .1em) currentColor;
+  animation: scene-expand 890ms ease-out both;
+}
+.increment-scene[data-effect="ripple"]::after { animation-delay: 150ms; }
+@keyframes scene-expand {
+  from { transform: scale(.72); opacity: 0; }
+  22%, 44% { opacity: .8; }
+  to { transform: scale(1.18, 1.65); opacity: 0; }
+}
+.increment-scene[data-effect="sweep"] { inset: -.24em 0; overflow: hidden; }
+.increment-scene[data-effect="sweep"]::before {
+  content: "";
+  background: linear-gradient(110deg, transparent 31%, currentColor 48%, #fff 50%, currentColor 52%, transparent 69%);
+  animation: scene-sweep 940ms ease-in-out both;
+}
+@keyframes scene-sweep {
+  from { transform: translateX(-85%); }
+  to { transform: translateX(85%); }
+}
+.increment-scene[data-effect="outline"]::before {
+  content: "";
+  border: max(2px, calc(.03 * var(--accent-size))) solid;
+  box-shadow: 0 0 max(4px, .14em), inset 0 0 max(3px, .1em);
+  animation: scene-outline 990ms ease-out both;
+}
+@keyframes scene-outline {
+  from { transform: scale(.97); }
+  45% { opacity: 1; }
+  to { transform: scale(1.07, 1.24); opacity: 0; }
+}
+.increment-scene[data-effect="rays"]::before {
+  content: "";
+  inset: min(-75%, -20px) -20%;
+  background: repeating-conic-gradient(currentColor 0deg 6deg, transparent 7deg 20deg);
+  mask-image: radial-gradient(ellipse, transparent 20%, black 38%, transparent 70%);
+  animation: scene-expand 970ms ease-out both;
+}
+.increment-scene[data-effect="aurora"]::before {
+  content: "";
+  inset: min(-65%, -18px) -15%;
+  background: linear-gradient(112deg, #70f4ba, #55caf8, #ad89ff, #70f4ba);
+  mask-image: radial-gradient(ellipse, transparent 18%, black 39%, transparent 70%);
+  animation: scene-aurora 1100ms ease-in-out both;
+}
+@keyframes scene-aurora {
+  from { transform: translateX(-16%) skewX(18deg) scaleY(.5); }
+  50% { transform: skewX(-12deg) scaleY(1.12); }
+  to { transform: translateX(16%) scaleY(.65); }
+}
+.increment-scene i {
+  position: absolute;
+  width: .36em;
+  height: .36em;
+  font: normal .2em/1 "Segoe UI Symbol", sans-serif;
+  font-size: min(14vh, max(9px, clamp(.22em, 4.8cqw, .4em)));
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 .4em currentColor;
+  animation: scene-particle 990ms ease-out both;
+}
+.increment-scene[data-effect="snowburst"] i {
+  width: 1em;
+  height: 1em;
+  translate: -50% -50%;
+  font-size: min(16vh, max(12px, clamp(.26em, 6cqw, .46em)));
+  background: none;
+  color: #dcf8ff;
+  box-shadow: none;
+  text-shadow: 0 0 .25em #7bdfff;
+}
+.increment-scene[data-effect="festive"] i { width: .6em; height: .6em; }
+@keyframes scene-particle {
+  from { transform: scale(.3); }
+  50% { opacity: 1; }
+  to { transform: translate(calc(var(--dx) * min(4em, 19vh)), calc(var(--dy) * min(4em, 35vh))) rotate(120deg); opacity: 0; }
+}
+
+/* Цензурные полосы выше и ниже подписи оставляют число читаемым. */
+.increment-scene[data-effect="bleep"] {
+  animation-duration: 1250ms;
+}
+.increment-scene[data-effect="bleep"]::before,
+.increment-scene[data-effect="bleep"]::after {
+  content: "#!%*";
+  inset: auto auto calc(100% + .12em) 0;
+  padding: .1em .42em;
+  color: #fff9eb;
+  background: #111116;
+  border: max(1px, .045em) solid #ff6656;
+  border-left-width: .28em;
+  border-radius: .1em;
+  font: 900 .4em/1.05 Consolas, monospace;
+  /* С длинной подписью ориентируемся на ширину всей сцены, с одной цифрой — на её кегль. */
+  font-size: min(17vh, max(12px, clamp(.36em, 6.5cqw, .58em)));
+  letter-spacing: .09em;
+  white-space: nowrap;
+  animation: scene-bleep 1080ms steps(4, end) both;
+}
+.increment-scene[data-effect="bleep"]::after {
+  content: "@$#&!";
+  inset: calc(100% + .12em) 0 auto auto;
+  border-width: max(1px, .045em) .28em max(1px, .045em) max(1px, .045em);
+  animation-delay: 80ms;
+  rotate: 3deg;
+}
+@keyframes scene-bleep {
+  0%, 100% { clip-path: inset(0 100% 0 0); }
+  14%, 80% { clip-path: inset(0); }
+}
+.increment-scene[data-effect="interference"]::before,
+.increment-scene[data-effect="interference"]::after {
+  content: "";
+  inset: min(-24%, -7px) -3%;
+  border-radius: 0;
+  background: repeating-linear-gradient(0deg, #ff4b62 0 max(2px, 3%), transparent max(2px, 3%) max(6px, 12%));
+  clip-path: polygon(0 0, 62% 0, 62% 25%, 100% 25%, 100% 65%, 40% 65%, 40% 100%, 0 100%);
+  animation: scene-break 760ms steps(1) both;
+}
+.increment-scene[data-effect="interference"]::after {
+  background: repeating-linear-gradient(0deg, #63daef 0 max(1.5px, 2%), transparent max(1.5px, 2%) max(7px, 15%));
+  rotate: 180deg;
+  animation-delay: 45ms;
+}
+@keyframes scene-break {
+  0% { transform: translateX(-6%); opacity: .35; }
+  22% { transform: translateX(5%); opacity: .62; }
+  45% { transform: translateX(-2%); opacity: .45; }
+  68% { transform: translateX(7%); opacity: .24; }
+  100% { opacity: 0; }
+}
+.increment-scene[data-effect="warning"]::before,
+.increment-scene[data-effect="warning"]::after {
+  content: "";
+  --meter-edge: calc(-.25 * var(--accent-size));
+  inset: min(-10%, -5px) auto min(-10%, -5px) var(--meter-edge);
+  width: calc(.16 * var(--accent-size));
+  border-radius: .02em;
+  background: repeating-linear-gradient(to top, #ff513c 0 max(3px, .075em), transparent max(3px, .075em) max(4px, .105em));
+  filter: drop-shadow(0 0 .04em #ff442b99);
+  transform-origin: bottom;
+  animation: scene-overload 990ms ease-out both;
+}
+.increment-scene[data-effect="warning"]::after {
+  left: auto;
+  right: var(--meter-edge);
+  animation-delay: 60ms;
+}
+@keyframes scene-overload {
+  0%, 100% { transform: scaleY(0); }
+  16% { transform: scaleY(1); }
+  35% { transform: scaleY(.55); }
+  50% { transform: scaleY(.8); }
+}
+.increment-scene[data-effect="shadow"]::before {
+  content: "";
+  inset: min(-50%, -15px) -14%;
+  background: radial-gradient(ellipse, #030407f5 36%, #16151de6 49%, #8883a466 54%, transparent 69%);
+  animation: scene-shadow 1030ms ease-out both;
+}
+@keyframes scene-shadow {
+  from { transform: scaleX(.55); }
+  24% { transform: scaleX(1.05); }
+  to { transform: scaleX(.95); opacity: 0; }
 }

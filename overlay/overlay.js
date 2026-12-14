@@ -27,6 +27,7 @@
   const muted = params.get("mute") === "1";
   // ?preview=1 — предпросмотр для страницы управления: без WebSocket и без звука.
   const preview = params.get("preview") === "1";
+  const thumbnail = preview && params.get("thumbnail") === "1";
   const panelPreview = params.get("panelPreview") === "1" && window.parent !== window;
   // ?preset=<id> закрепляет пресет; без него пресет приходит по WebSocket.
   const fixedPreset = params.get("preset") || null;
@@ -70,10 +71,11 @@
   // У каждого источника свой размер: счётчик, таймер, отсчёт до цели. Размер
   // дополнительного счётчика приходит в его описании (handleCounters).
   function applyScale(msg) {
-    if (counterId) return;
+    if (counterId || thumbnail) return;
     setScale(showTimer ? msg.timer_scale : showGoal ? msg.goal_scale : msg.scale);
   }
   if (preview) root.setAttribute("data-preview", "");
+  if (thumbnail) root.setAttribute("data-thumbnail", "");
 
   const counterEl = document.getElementById("counter");
   const numberEl = document.getElementById("number");
@@ -88,7 +90,7 @@
     motion.settle(valueEl); // посреди смены числа в нём лишние цифры
     const text = valueEl.textContent;
     setSize(FIT_BASE_PX);
-    valueEl.textContent = text.padStart(FIT_MIN_DIGITS, "0");
+    valueEl.textContent = thumbnail ? text : text.padStart(FIT_MIN_DIGITS, "0");
     const width = counterEl.offsetWidth;
     const height = counterEl.offsetHeight;
     valueEl.textContent = text;
@@ -102,7 +104,7 @@
   // размер больше 100% растёт до краёв окна и дальше не вылезает.
   let fitRetry = 0;
   function fitToWindow() {
-    if (!autoSize) return;
+    if (!autoSize || (thumbnail && (!innerWidth || !innerHeight))) return;
     const saved = scale;
     scale = 1;
     const fit = fitScale();
@@ -113,12 +115,18 @@
       if (!fitRetry) fitRetry = requestAnimationFrame(() => { fitRetry = 0; fitToWindow(); });
       return;
     }
+    if (thumbnail) {
+      // Единый кегль для тем без подписи. Длинные подписи и декор вписываем с запасом для анимации.
+      setSize(Math.min(innerHeight * 0.48, FIT_BASE_PX * fit.plain * 0.88));
+      return;
+    }
     // setSize умножает на scale, поэтому делим: итоговый размер = min(plain * FIT_DEFAULT * scale, edge)
     setSize(Math.max(8, Math.floor((FIT_BASE_PX * Math.min(fit.plain * FIT_DEFAULT * scale, fit.edge)) / scale)));
   }
 
   window.addEventListener("resize", fitToWindow);
   if (document.fonts) document.fonts.ready.then(fitToWindow);
+  if (thumbnail) document.fonts?.addEventListener("loadingdone", fitToWindow);
 
   // animate — сыграть смену числа (overlay/motion.js), calm — спокойный вариант для таймера
   let shownText = valueEl.textContent;
@@ -662,7 +670,44 @@
     }, CENSOR_DELAY_MS);
   }
 
+  let sceneChoices = {};
+  let sceneLayer = null;
+
+  function playScene() {
+    sceneLayer?.remove();
+    const effect = sceneChoices[currentPreset] || "default";
+    // Presets (including imported ones) animate #glow themselves.
+    glowEl.style.visibility = effect === "default" ? "" : "hidden";
+    if (effect === "default" || effect === "none") return;
+
+    const layer = document.createElement("div");
+    sceneLayer = layer;
+    layer.className = "increment-scene";
+    layer.dataset.effect = effect;
+    layer.setAttribute("aria-hidden", "true");
+    if (["sparks", "snowburst", "festive"].includes(effect)) {
+      const colors = ["#ff665e", "#ffe29c", "#89ffd9", "#8ccaff"];
+      for (let i = 0; i < 16; i++) {
+        const dot = document.createElement("i");
+        const side = i % 2 ? 1 : -1;
+        dot.style.left = `${(Math.floor(i / 2) + Math.random()) * 12.5}%`;
+        dot.style.top = side > 0 ? "92%" : "8%";
+        dot.style.setProperty("--dx", `${Math.random() * .8 - .4}`);
+        dot.style.setProperty("--dy", `${side * (.45 + Math.random() * .45)}`);
+        dot.style.animationDelay = `${Math.random() * 110}ms`;
+        if (effect === "snowburst") dot.textContent = "❄︎";
+        if (effect === "festive") dot.style.color = colors[(i + Math.floor(i / 4)) % colors.length];
+        layer.append(dot);
+      }
+    }
+    counterEl.prepend(layer);
+    layer.onanimationend = (event) => {
+      if (event.animationName === "scene-life") layer.remove();
+    };
+  }
+
   function playIncrementAnimation(delta) {
+    playScene();
     const preset = findPreset(currentPreset);
     const own = (window.OVERLAY_ANIMATIONS || {})[preset.id];
     if (own) {
@@ -725,21 +770,24 @@
 
   // --- Предпросмотр: пример числа и анимация по таймеру ---
   if (preview) {
+    let waitingForStyle = params.get("waitStyle") === "1" && window.parent !== window;
     let count = PREVIEW_COUNT;
     let shown = true; // видно ли превью на странице управления (поле visible в сообщении)
     let timer = null;
+    let manual = false;
+    function previewIncrement() {
+      count += 1;
+      setCount(count, true);
+      playIncrementAnimation(1);
+      if (count % 13 === 0 && cursedPreset()) curse(count);
+    }
     // Предпросмотр таймера и отсчёта до цели: пример значения, без прибавления
     setCount(showTimer ? "12:34" : showGoal ? "7" : count);
     // Анимация идёт, только пока превью видно: на скрытой вкладке и в свёрнутом окне она ни к чему.
     function updateTimer() {
-      const run = shown && !document.hidden && !ownLabel;
+      const run = shown && !document.hidden && !ownLabel && !manual;
       if (run && timer === null) {
-        timer = setInterval(() => {
-          count += 1;
-          setCount(count, true);
-          playIncrementAnimation(1);
-          if (count % 13 === 0 && cursedPreset()) curse(count); // превью проклятия на 52, 65…
-        }, PREVIEW_INTERVAL_MS);
+        timer = setInterval(previewIncrement, PREVIEW_INTERVAL_MS);
       } else if (!run && timer !== null) {
         clearInterval(timer);
         timer = null;
@@ -747,18 +795,33 @@
     }
     updateTimer();
     document.addEventListener("visibilitychange", updateTimer);
-    if (!ownLabel) setTimeout(() => playIncrementAnimation(1), 400);
+    const initialDemo = ownLabel ? null : setTimeout(() => playIncrementAnimation(1), 400);
     // Страница управления меняет стиль без перезагрузки iframe тем же сообщением, что и сервер:
     // iframe.contentWindow.postMessage({ type: "style", preset: "neon", label: "Маты:", visible: true }, location.origin)
     window.addEventListener("message", (event) => {
       if (event.origin !== location.origin) return;
       const msg = event.data;
-      // Показ появления: счётчик исчезает и появляется выбранной анимацией
+      // Ручной тест до закрытия окна заменяет автопоказ только в этом iframe.
+      if (msg?.type === "preview-increment" && event.source === window.parent && !ownLabel) {
+        manual = true;
+        clearTimeout(initialDemo);
+        updateTimer();
+        previewIncrement();
+        return;
+      }
+      if (msg?.type === "scene-demo") {
+        clearInterval(timer);
+        timer = null;
+        updateTimer();
+        playIncrementAnimation(1);
+        return;
+      }
       if (msg && msg.type === "entrance-demo") {
         motion.exit(counterEl, entrance).then(() => setTimeout(() => motion.enter(counterEl, entrance), 250));
         return;
       }
       if (!msg || msg.type !== "style") return;
+      sceneChoices = msg.scenes || {};
       if (typeof msg.preset === "string") applyPreset(msg.preset); // в превью ?preset — только начальный
       applyScale(msg);
       if (typeof msg.transition === "string") transition = motion.resolveTransition(msg.transition);
@@ -769,6 +832,16 @@
         if (msg.visible && !shown) fitToWindow();
         shown = msg.visible;
         updateTimer();
+      }
+      if (waitingForStyle && shown && event.source === window.parent) {
+        waitingForStyle = false;
+        // Первая подгонка уже запросила шрифт выбранной темы.
+        Promise.resolve(document.fonts?.ready).then(() => {
+          requestAnimationFrame(() => {
+            fitToWindow();
+            root.style.removeProperty("opacity");
+          });
+        });
       }
     });
     return;
@@ -839,6 +912,7 @@
       } catch (e) {
         return;
       }
+      if (msg.type === "style") sceneChoices = msg.scenes || {};
       if (msg.type === "events") {
         // Событие началось или закончилось: оформление события появляется или пропадает
         activeEvents = Array.isArray(msg.active) ? msg.active : [];

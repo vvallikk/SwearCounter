@@ -304,6 +304,18 @@ class SourcesChoice(BaseModel):
     goal: bool
 
 
+SCENE_EFFECTS = {
+    "default", "none", "pulse", "ripple", "sweep", "outline", "sparks", "rays",
+    "bleep", "interference", "warning", "shadow",
+}
+WINTER_SCENES = {"snowburst", "aurora", "festive"}
+
+
+class SceneChoice(BaseModel):
+    preset: str
+    effect: str
+
+
 class MotionChoice(BaseModel):
     transition: str
     entrance: str
@@ -601,8 +613,14 @@ def create_app(
         # Оформление события после его окончания сменяется на обычное само.
         return preset if events.preset_available(preset) else DEFAULT_PRESET
 
+    def available_scenes() -> set[str]:
+        return SCENE_EFFECTS | WINTER_SCENES if "new-year" in events.active_ids() else SCENE_EFFECTS
+
     def overlay_state() -> dict:
+        available = available_scenes()
+        scenes = {k: v for k, v in settings.get("overlay_scenes", {}).items() if v in available}
         return {
+            **({"scenes": scenes} if scenes else {}),
             "preset": overlay_preset(),
             "label": settings.get("overlay_label", ""),
             "label_position": settings.get("overlay_label_position", DEFAULT_LABEL_POSITION),
@@ -1341,6 +1359,19 @@ def create_app(
         settings.set("overlay_goal_enabled", choice.goal)
         await hub.broadcast(style_message())
         return await get_overlay()
+
+    @app.post("/api/overlay/scene")
+    async def post_overlay_scene(choice: SceneChoice):
+        if not PRESET_ID.fullmatch(choice.preset) or choice.effect not in available_scenes():
+            raise HTTPException(400, "Недоступная анимация сцены")
+        scenes = dict(settings.get("overlay_scenes", {}))
+        if choice.effect == "default":
+            scenes.pop(choice.preset, None)
+        else:
+            scenes[choice.preset] = choice.effect
+        settings.set("overlay_scenes", scenes)
+        await hub.broadcast(style_message())
+        return overlay_state()
 
     @app.post("/api/overlay/motion")
     async def post_overlay_motion(choice: MotionChoice):
