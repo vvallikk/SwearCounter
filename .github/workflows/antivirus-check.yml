@@ -1,16 +1,27 @@
 name: Antivirus check
+run-name: ${{ inputs.request_id && format('Запуск · {0}', inputs.request_id) || 'Сборка и проверка архива' }}
 
 # Сборка и проверка на VirusTotal без релиза и без PR: запуск вручную (Actions → Antivirus check)
 # или пушем в ветку av-check/*. Ничего не публикует; архив остаётся артефактом на 30 дней; release.yml публикует именно его.
 on:
   workflow_dispatch:
     inputs:
+      expected_commit:
+        description: "Ожидаемый SHA сборки"
+        type: string
+      request_id:
+        description: "Идентификатор запуска"
+        type: string
       source_bootloader:
         description: "Собрать загрузчик PyInstaller из исходников (по умолчанию готовый из колёс)"
         type: boolean
         default: false
       sign:
         description: "Подписать exe через SignPath до проверки (нужны переменные SIGNPATH_*; ждёт подтверждения до часа)"
+        type: boolean
+        default: false
+      skip_virustotal:
+        description: "Пропустить VirusTotal и проверить ZIP и EXE через Microsoft Defender"
         type: boolean
         default: false
   push:
@@ -21,7 +32,7 @@ permissions:
 
 # Повторный пуш отменяет предыдущую сборку: проверка нужна только для последнего коммита.
 concurrency:
-  group: antivirus-check-${{ github.ref }}
+  group: antivirus-check-${{ inputs.request_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -31,6 +42,24 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
+      - name: Check selected commit
+        if: inputs.expected_commit != ''
+        shell: pwsh
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          if ($env:GITHUB_SHA -ne $env:EXPECTED_COMMIT) { throw 'Ветка изменилась после выбора версии' }
+
+      - name: Check VirusTotal configuration
+        if: "!inputs.skip_virustotal"
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VT_API_KEY)) {
+            throw 'Настройте VT_API_KEY или запустите проверку с skip_virustotal=true'
+          }
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
@@ -88,14 +117,48 @@ jobs:
           Write-Output "Подписано: $($signature.SignerCertificate.Subject)"
           python scripts/build.py --archive-only
 
-      - name: Check on VirusTotal
+      - name: Scan with Microsoft Defender when skipping VirusTotal
+        if: inputs.skip_virustotal
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-MpComputerStatus).AntivirusEnabled) { throw 'Microsoft Defender недоступен' }
+          $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $scanner) { throw 'MpCmdRun.exe не найден' }
+          $files = Get-Item dist/SwearCounter-v*-windows.zip, dist/SwearCounter/SwearCounter.exe
+          if ($files.Count -ne 2) { throw 'Ожидались один ZIP и один EXE' }
+          foreach ($file in $files) {
+            $before = (Get-FileHash -LiteralPath $file.FullName).Hash
+            & $scanner.FullName -Scan -ScanType 3 -File $file.FullName -DisableRemediation
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne $before) {
+              throw "Microsoft Defender: проверка не пройдена для $($file.Name)"
+            }
+          }
+          'Microsoft Defender: ZIP и EXE проверены' >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Record antivirus results
+        timeout-minutes: 8
         shell: bash
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: python scripts/vt_check.py --rescans 1 dist/SwearCounter-v*-windows.zip dist/SwearCounter/SwearCounter.exe
+          SKIP_VIRUSTOTAL: ${{ inputs.skip_virustotal }}
+        run: |
+          options=()
+          if [ "$SKIP_VIRUSTOTAL" = true ]; then options+=(--skip); fi
+          python scripts/vt_check.py "${options[@]}" --manifest dist/release-checks.json dist/SwearCounter-v*-windows.zip dist/SwearCounter/SwearCounter.exe
 
       - uses: actions/upload-artifact@v7
         with:
           name: SwearCounter-windows
           path: dist/SwearCounter-v*-windows.zip
           retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SwearCounter-checks
+          path: dist/release-checks.json
+          retention-days: 30
+          if-no-files-found: error
