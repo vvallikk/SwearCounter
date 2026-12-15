@@ -18,9 +18,9 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 
 # DEV-BEGIN
@@ -40,6 +40,12 @@ class WordDisplay(BaseModel):
     exit: Literal["none", "fade", "slide", "zoom"] = "fade"
     previous: bool = False
     language: Literal["ru", "en"] = "ru"
+
+    @model_validator(mode="after")
+    def check_duration(self) -> Self:
+        if self.interval and self.duration >= self.interval * 60:
+            raise ValueError("Scheduled display duration must be shorter than its interval")
+        return self
 
 log = logging.getLogger(__name__)
 
@@ -132,7 +138,13 @@ class Stats:
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
             try:
-                self.display = WordDisplay.model_validate(data["display"])
+                display = data["display"]
+                if isinstance(display, dict):
+                    interval, duration = display.get("interval"), display.get("duration")
+                    if interval in (5, 15, 30, 60) and type(duration) is int and interval * 60 <= duration <= 3600:
+                        # Older versions allowed schedules without any time between shows.
+                        display = {**display, "duration": int(interval) * 60 - 1}
+                self.display = WordDisplay.model_validate(display)
             except (ValidationError, KeyError):
                 pass
             return [_clean_session(s) for s in data["sessions"]][-MAX_SESSIONS:]

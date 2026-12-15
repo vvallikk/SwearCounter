@@ -260,7 +260,7 @@
           <label>Показать в OBS<select id="wr-period"><option value="day">За день</option><option value="hour">За час</option><option value="both">День и час</option></select></label>
           <label>Выбор часа<select id="wr-previous"><option value="current">Текущий час</option><option value="previous">Прошлый час</option></select></label>
           <label>Частота показа<select id="wr-interval"><option value="0">Всегда</option><option value="5">Каждые 5 минут</option><option value="15">Каждые 15 минут</option><option value="30">Каждые 30 минут</option><option value="60">Каждый час в :00</option></select></label>
-          <label>На экране, сек.<input type="number" id="wr-duration" min="1" max="3600" step="1" required value="10"></label>
+          <label>На экране, сек.<input type="number" id="wr-duration" min="1" max="3600" step="1" required value="10" aria-describedby="wr-duration-hint"><span id="wr-duration-hint" aria-live="polite"></span></label>
           <label>Появление<select id="wr-entrance"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
           <label>Исчезновение<select id="wr-exit"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
         </div>

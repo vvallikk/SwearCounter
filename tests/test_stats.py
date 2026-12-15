@@ -174,6 +174,34 @@ def test_minutes_persist_merge_and_clear(tmp_path):
     assert Stats(path).display == s.display
 
 
+def test_legacy_duration_keeps_other_settings_and_history(tmp_path):
+    path = tmp_path / "stats.json"
+    original = Stats(path)
+    original.add(1, ["слово"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["display"].update(interval=5, duration=600, theme="ring", size=10)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    restored = Stats(path)
+    assert restored.display == stats.WordDisplay(interval=5, duration=299, theme="ring", size=10)
+    assert restored.sessions == original.sessions
+
+
+@pytest.mark.parametrize(("interval", "duration", "status"), [
+    (5, 299, 200),
+    (5, 300, 422),
+    (5, 600, 422),
+    (60, 3599, 200),
+    (60, 3600, 422),
+    (0, 3600, 200),
+])
+def test_word_display_duration(client, interval, duration, status):
+    response = client.post("/api/stats/display", json={"interval": interval, "duration": duration})
+    assert response.status_code == status
+    expected = duration if status == 200 else 10
+    assert client.get("/api/stats/words?start=0&end=1").json()["display"]["duration"] == expected
+
+
 def test_word_api(client):
     assert client.get("/api/stats/words?start=0&end=1501").status_code == 400
     assert client.post("/api/stats/display", json={"size": 6}).status_code == 422
