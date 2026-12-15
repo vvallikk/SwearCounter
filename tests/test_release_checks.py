@@ -1,9 +1,12 @@
 """Раздел "Проверка файла" в описании релиза: SHA-256, VirusTotal и подпись."""
 
 import hashlib
+import json
+
+import pytest
 
 from app.updater import release_notes, update_policy
-from scripts import release_checks
+from scripts import release_checks, vt_check
 from scripts.release_checks import checks_section, detections
 
 SHA = "a" * 64
@@ -90,3 +93,32 @@ def test_scan_uploads_new_file(monkeypatch):
     monkeypatch.setattr(release_checks, "upload", lambda path, key: "analysis-1")
     monkeypatch.setattr(release_checks, "wait_for_analysis", lambda aid, key: {"undetected": 5} if aid == "analysis-1" else None)
     assert release_checks.scan(None, SHA, "key") == {"undetected": 5}
+
+
+def test_skipped_workflow_preserves_hash_and_never_uses_virustotal(tmp_path, monkeypatch):
+    archive = tmp_path / "a.zip"
+    archive.write_bytes(b"zip")
+    notes = tmp_path / "notes.md"
+    notes.write_text("Что нового", encoding="utf-8")
+    manifest = tmp_path / "release-checks.json"
+    monkeypatch.setenv("GITHUB_SHA", SHA)
+    monkeypatch.setenv("VT_API_KEY", "key")
+
+    def no_network(*args, **kwargs):
+        pytest.fail("Режим пропуска и публикация с манифестом не используют VirusTotal")
+
+    monkeypatch.setattr(release_checks, "call", no_network)
+    assert vt_check.main([str(archive), "--manifest", str(manifest), "--skip"]) == 0
+    result = json.loads(manifest.read_text(encoding="utf-8"))["files"][archive.name]
+    assert result == {"sha256": hashlib.sha256(b"zip").hexdigest(), "status": "skipped"}
+
+    args = [str(archive), str(notes), "--manifest", str(manifest), "--commit", SHA]
+    release_checks.main(args)
+    body = notes.read_text(encoding="utf-8")
+    assert "Microsoft Defender" in body
+    assert "VirusTotal: проверка пропущена вручную" in body
+    assert "virustotal.com" not in body
+
+    archive.write_bytes(b"another zip")
+    with pytest.raises(SystemExit, match="SHA коммита или архива"):
+        release_checks.main(args)

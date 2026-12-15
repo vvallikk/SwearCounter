@@ -1,8 +1,26 @@
 name: Release
+run-name: ${{ inputs.request_id && format('Запуск · {0}', inputs.request_id) || 'Публикация релиза' }}
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: "Идентификатор запуска"
+        type: string
+      build_run:
+        description: "Номер успешного прогона Antivirus check для текущего коммита main"
+        required: true
+        type: string
+      checks_sha256:
+        description: "SHA-256 файла release-checks.json, просмотренного перед публикацией"
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -32,7 +50,11 @@ jobs:
         shell: bash
         run: |
           version=$(python -c "import app; print(app.__version__)")
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Вручную выпуск запускается только с main"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
             echo "::error::Тег ${GITHUB_REF_NAME} не совпадает с __version__ = ${version} (app/__init__.py)"
             exit 1
           fi
@@ -44,22 +66,41 @@ jobs:
 
       # Тесты здесь не гоняем: коммит релиза уже прошёл их в PR (tests.yml), а минуты Actions ограничены.
 
-      # Релиз публикует тот же архив, который уже проверен на VirusTotal: сборки PyInstaller
-      # не побитово одинаковые, и пересборка дала бы другой хеш и новый случайный итог.
+      # Релиз публикует тот же архив, который прошёл проверку: сборки PyInstaller
+      # не побитово одинаковые, и пересборка дала бы другой хеш.
       # Архив собирает antivirus-check.yml на том же коммите, что и тег (пуш release/vX в
       # ветку av-check/vX или ручной запуск на ветке релиза), см. private/RELEASES.md.
       - name: Download archive from the Antivirus check run
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          CHECKS_SHA256: ${{ inputs.checks_sha256 }}
         run: |
-          run_id=$(gh run list --workflow antivirus-check.yml --commit "$GITHUB_SHA"             --status success --limit 1 --json databaseId -q '.[0].databaseId')
-          if [ -z "$run_id" ]; then
+          run_id="$BUILD_RUN"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            run_id=$(gh run list --workflow antivirus-check.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          fi
+          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
             echo "::error::Нет успешного прогона Antivirus check для коммита ${GITHUB_SHA}. Соберите и проверьте билд на ветке релиза (Actions → Antivirus check), затем поставьте тег на тот же коммит."
+            exit 1
+          fi
+          expected="$GITHUB_SHA success .github/workflows/antivirus-check.yml"
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '[.head_sha, .conclusion, (.path | split("@")[0])] | join(" ")')
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Прогон $run_id не является успешной проверкой коммита $GITHUB_SHA"
             exit 1
           fi
           echo "Прогон Antivirus check: ${run_id}"
           gh run download "$run_id" -n SwearCounter-windows -D dist
+          gh run download "$run_id" -n SwearCounter-checks -D dist
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            actual=$(sha256sum dist/release-checks.json | cut -d ' ' -f 1)
+            if [ "$actual" != "$CHECKS_SHA256" ]; then
+              echo "::error::Отчёт изменился после подтверждения. Просмотрите его заново."
+              exit 1
+            fi
+          fi
           if [ ! -f "dist/SwearCounter-v${VERSION}-windows.zip" ]; then
             echo "::error::В артефакте нет SwearCounter-v${VERSION}-windows.zip: $(ls dist)"
             exit 1
@@ -79,19 +120,28 @@ jobs:
             throw "SignPath настроен, но exe в проверенном архиве не подписан: запустите Antivirus check с sign=true"
           }
 
-      # SHA-256, отчёт VirusTotal (если задан секрет VT_API_KEY) и подпись в конце описания релиза.
-      # Файл уже проверен: VirusTotal отдаёт готовый итог по хешу, повторной загрузки нет.
+      # Используем сохранённый результат без запросов к VirusTotal.
       - name: Check archive
         shell: bash
-        env:
-          VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
           cp "docs/releases/v${VERSION}.md" dist/release-notes.md
-          python scripts/release_checks.py "dist/SwearCounter-v${VERSION}-windows.zip" dist/release-notes.md ${SIGNED}
+          python scripts/release_checks.py "dist/SwearCounter-v${VERSION}-windows.zip" dist/release-notes.md ${SIGNED} \
+            --manifest dist/release-checks.json --commit "$GITHUB_SHA"
 
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "dist/SwearCounter-v${VERSION}-windows.zip"             --title "${GITHUB_REF_NAME}" --notes-file dist/release-notes.md --verify-tag
+          tag="v$VERSION"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            ref=$(git ls-remote --tags origin "refs/tags/$tag")
+            if [ -z "$ref" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+            elif [ "${ref%%$'\t'*}" != "$GITHUB_SHA" ]; then
+              echo "::error::Тег $tag уже указывает на другой коммит"
+              exit 1
+            fi
+          fi
+          gh release create "$tag" "dist/SwearCounter-v${VERSION}-windows.zip" \
+            --title "$tag" --notes-file dist/release-notes.md --verify-tag
