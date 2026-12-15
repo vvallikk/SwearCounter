@@ -10,6 +10,10 @@
   --border: #2d313a;
   --meter-off: #2d313a;
   --radius: 10px;
+  --main-card-width: 460px;
+  --motion-ease: cubic-bezier(.2, .7, .2, 1);
+  --motion-quick: 150ms;
+  --motion-panel: 210ms;
   --ring: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
@@ -41,7 +45,7 @@ body {
   color-scheme: dark;
 }
 :root[data-theme="light"] body { color-scheme: light; }
-button { font: inherit; color: inherit; cursor: pointer; transition: background-color 0.15s, border-color 0.15s, color 0.15s, filter 0.15s, transform 0.08s, opacity 0.15s; }
+button { font: inherit; color: inherit; cursor: pointer; transition: background-color var(--motion-quick), border-color var(--motion-quick), color var(--motion-quick), filter var(--motion-quick), transform 90ms, opacity var(--motion-quick); }
 button:disabled { cursor: default; }
 button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 /* Видимый фокус только при работе с клавиатуры (WCAG 2.4.7). */
@@ -55,7 +59,7 @@ input[type="checkbox"] { width: 16px; height: 16px; flex: none; }
 .card {
   position: relative;
   width: 100%;
-  max-width: 460px;
+  max-width: var(--main-card-width);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -144,13 +148,70 @@ body.update-locked .update-auto { display: none; }
 }
 .buttons button:hover:not(:disabled) { border-color: var(--muted); }
 .buttons button:disabled { opacity: 0.6; }
-/* Главное действие одно: «+1». «Сбросить» — не красная кнопка, а красный текст, чтобы не нажать мимо. */
-.buttons #inc { flex: 1.3; color: #fff; background: var(--accent); border-color: var(--accent); }
-.buttons #inc:hover:not(:disabled) { filter: brightness(1.1); border-color: var(--accent); }
+.buttons #pause { flex: 2; color: #fff; background: var(--accent); border-color: var(--accent); }
+.buttons #pause:hover:not(:disabled) { filter: brightness(1.1); }
 #reset { color: var(--danger); }
 #reset:hover:not(:disabled) { border-color: var(--danger); }
 #reset.confirm { color: #fff; background: var(--danger); border-color: var(--danger); }
 #pause[aria-pressed="true"] { color: #fff; background: var(--ok); border-color: var(--ok); }
+.counter-setup { margin-top: 16px; border-block: 1px solid var(--border); }
+.counter-setup summary, #words-quick {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 0;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.counter-setup summary::-webkit-details-marker { display: none; }
+.mic-summary-label, #words-quick > span { flex: 1; min-width: 0; }
+#mic-quick-name {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#mic-quick { flex-shrink: 0; max-width: 45%; }
+.counter-setup summary strong, #words-quick-name { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.counter-setup summary::after, #words-quick::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline: 4px 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.counter-setup summary::after { transition: transform var(--motion-panel) var(--motion-ease); }
+.counter-setup details[open]:not(.closing) summary::after { transform: rotate(45deg); }
+.counter-setup .mic-ready { color: var(--ok); }
+#words-quick { border: 0; border-top: 1px solid var(--border); background: transparent; }
+.counter-setup #mic-section { margin: 0 0 12px; padding: 0; border: 0; }
+.counter-setup .mic-devices { flex-wrap: wrap; }
+.counter-obs { width: 100%; margin-top: 12px; }
+.counter-obs.copied { color: var(--ok); }
+.counter-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.counter-details > summary::-webkit-details-marker { display: none; }
+.counter-more { margin-top: 12px; color: var(--muted); }
+.counter-more[open] { color: var(--text); }
+.counter-more #reset { margin-top: 10px; }
+#word-overlay > .disclosure-body::before { content: ""; display: block; height: 12px; }
+.disclosure-body { display: flow-root; }
+.resizing { overflow: clip; }
+.live-count-frame { max-height: 160px; }
 .count.paused { opacity: 0.45; }
 .timer-line { margin: -10px 0 16px; font-size: 13px; color: var(--muted); text-align: center; }
 .timer-line b { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -237,9 +298,9 @@ body.update-locked .update-auto { display: none; }
   position: absolute;
   top: 50%;
   right: 16px;
-  width: 7px;
-  height: 7px;
-  margin-top: -6px;
+  width: 9px;
+  height: 9px;
+  margin-top: -7px;
   border-right: 2px solid var(--muted);
   border-bottom: 2px solid var(--muted);
   transform: rotate(45deg);
@@ -604,7 +665,11 @@ a.secondary-btn { display: inline-flex; align-items: center; text-decoration: no
   font-size: 14px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  *, *::before, *::after, .dialog::backdrop {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 @media (max-width: 560px) {
   .autostart-grid { grid-template-columns: 1fr; gap: 4px; }
@@ -658,17 +723,17 @@ a.secondary-btn { display: inline-flex; align-items: center; text-decoration: no
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: translateY(-2px) rotate(45deg);
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-panel) var(--motion-ease);
 }
 .section-toggle[aria-expanded="false"]::before { transform: translateX(-2px) rotate(-45deg); }
 .section-toggle:hover { background: var(--hover, rgba(127, 127, 127, 0.14)); color: var(--text, inherit); }
 .collapsible.collapsed > .section-body { display: none; }
-.collapsible > .section-body { margin-top: 10px; animation: panel-in 0.2s ease; }
+.collapsible > .section-body { display: flow-root; margin-top: 10px; animation: panel-in 0.2s ease; }
 @media (prefers-reduced-motion: reduce) {
   .collapsible > .section-body { animation: none; }
   .section-toggle::before { transition: none; }
@@ -728,8 +793,8 @@ a.secondary-btn { display: inline-flex; align-items: center; text-decoration: no
 .obs-open {
   flex: none;
   width: 44px;
-  font-size: 16px;
-  color: var(--muted);
+  font-size: 21px;
+  color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
   border-radius: 10px;
@@ -881,13 +946,41 @@ body.offline .live-count-frame { opacity: 0.35; }
   :root[data-event="halloween"] .header::after { animation: none; }
 }
 
-.event-banner {
-  margin: 0 0 16px;
-  padding: 14px 16px;
+#seasonal-overlays {
+  margin-top: 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: 12px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, #7c3aed 14%, transparent));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+#season-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: inherit;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#season-title::-webkit-details-marker { display: none; }
+#season-title::before, .counter-details > summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--motion-panel) var(--motion-ease);
+}
+#seasonal-overlays[open]:not(.closing) > #season-title::before,
+.counter-details[open]:not(.closing) > summary::before { transform: rotate(45deg); }
+#season-title:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.event-banner {
+  padding: 10px 12px 12px;
+  overflow: clip;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
 }
 .event-title { font-size: 15px; font-weight: 700; }
 .event-text { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
@@ -906,7 +999,7 @@ body.offline .live-count-frame { opacity: 0.35; }
 .event-off-line { font-size: 13px; color: var(--muted); }
 .event-banner:not(.disabled) .event-off-line,
 .event-banner.disabled .event-on { display: none; }
-.event-banner.disabled { padding: 8px 14px; background: none; border-style: dashed; }
+.event-banner.disabled { padding-block: 9px; }
 /* Зимний фон: статичные гирлянды и один движущийся слой снега. */
 :root[data-event="new-year"] {
   color-scheme: dark;
@@ -954,12 +1047,23 @@ body.offline .live-count-frame { opacity: 0.35; }
     radial-gradient(circle at 55% 40%, var(--snow) 0 2px, transparent 3px) 0 0 / 319px 192px;
 }
 .winter-string {
+  /* Концы заходят за центральную панель и остаются скрыты под ней при изменении ширины. */
+  --winter-span: max(150px, calc((100vw - var(--main-card-width)) / 2 + 40px));
+  --winter-slope: 12deg;
   position: absolute;
   top: 26px;
   left: -12px;
-  width: clamp(150px, calc((100% - 410px) / 2), 330px);
+  width: var(--winter-span);
   height: 66px;
-  transform: rotate(12deg);
+  transform-origin: left top;
+  transform: skewY(var(--winter-slope));
+}
+@supports (transform: skewY(atan2(40px, 200px))) {
+  .winter-string {
+    /* На широком экране растёт пролёт, а провис остаётся ограниченным. */
+    --winter-drop: clamp(28px, calc(var(--winter-span) / 5), 56px);
+    --winter-slope: atan2(var(--winter-drop), var(--winter-span));
+  }
 }
 .winter-string::before {
   content: "";
@@ -972,7 +1076,8 @@ body.offline .live-count-frame { opacity: 0.35; }
   --phase-offset: -2.6s;
   right: -12px;
   left: auto;
-  transform: scaleX(-1) rotate(12deg);
+  transform-origin: right top;
+  transform: scaleX(-1) skewY(var(--winter-slope)) translateX(100%);
 }
 .winter-string i {
   position: absolute;
@@ -1007,9 +1112,8 @@ body.offline .live-count-frame { opacity: 0.35; }
 .winter-string i:nth-child(6) { --period: 7s; --phase: -7.8s; --lamp-x: 78%; --lamp-y: 9%; --lamp: var(--winter-lamp-2); --lamp-angle: -16deg; }
 .winter-string i:nth-child(7) { --period: 8s; --phase: -9.1s; --lamp-x: 91%; --lamp-y: 26%; --lamp: var(--winter-lamp-3); --lamp-angle: -30deg; }
 
-[data-event-id="new-year"]:not(.disabled) {
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--winter-gold) 34%, var(--border));
+:root[data-event="new-year"] #seasonal-overlays {
+  border-color: color-mix(in srgb, var(--winter-gold) 32%, var(--border));
   background: linear-gradient(118deg, var(--winter-banner), var(--card) 90%);
 }
 [data-event-id="new-year"] .event-on { position: relative; }
@@ -1115,39 +1219,41 @@ body.offline .live-count-frame { opacity: 0.35; }
   left: 0;
   border-radius: 7px;
   background: var(--accent);
-  transition: transform 0.25s cubic-bezier(.2, .7, .2, 1), width 0.25s cubic-bezier(.2, .7, .2, 1);
+  transition: transform var(--motion-panel) var(--motion-ease), width var(--motion-panel) var(--motion-ease);
 }
 :root[data-motion="spring"] .tab-indicator {
-  transition-duration: 0.45s;
+  transition-duration: 0.3s;
   transition-timing-function: cubic-bezier(.34, 1.56, .64, 1);
 }
 .tab-indicator.no-transition { transition: none; }
 
 /* Раздел, который сворачивается: тело видно до конца анимации */
-.collapsible.collapsed.closing > .section-body { display: block; }
+.collapsible.collapsed.closing > .section-body { display: flow-root; }
 :root[data-motion] .collapsible > .section-body { animation: none; }
 
 /* Окна (что нового, подтверждения): проявляются и тают */
 :root[data-motion] .dialog {
   opacity: 0;
-  transform: scale(0.95);
-  transition: opacity 0.2s ease, transform 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  transform: scale(0.98);
+  transition: opacity var(--motion-panel) var(--motion-ease), transform var(--motion-panel) var(--motion-ease),
+    overlay var(--motion-panel) allow-discrete, display var(--motion-panel) allow-discrete;
 }
 :root[data-motion] .dialog[open] { opacity: 1; transform: none; }
 :root[data-motion] .dialog::backdrop {
   opacity: 0;
-  transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  transition: opacity var(--motion-panel) var(--motion-ease),
+    overlay var(--motion-panel) allow-discrete, display var(--motion-panel) allow-discrete;
 }
 :root[data-motion] .dialog[open]::backdrop { opacity: 1; }
 @starting-style {
-  :root[data-motion] .dialog[open] { opacity: 0; transform: scale(0.95); }
+  :root[data-motion] .dialog[open] { opacity: 0; transform: scale(0.98); }
   :root[data-motion] .dialog[open]::backdrop { opacity: 0; }
 }
-:root[data-motion="spring"] .dialog { transition-duration: 0.35s; transition-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
-:root[data-motion="slide"] .dialog { transform: translateY(24px); }
+:root[data-motion="spring"] .dialog { transition-duration: 0.27s; transition-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+:root[data-motion="slide"] .dialog { transform: translateY(12px); }
 :root[data-motion="slide"] .dialog[open] { transform: none; }
 @starting-style {
-  :root[data-motion="slide"] .dialog[open] { transform: translateY(24px); }
+  :root[data-motion="slide"] .dialog[open] { transform: translateY(12px); }
 }
 
 /* Кнопки чуть вдавливаются при нажатии */
@@ -1176,6 +1282,7 @@ body.offline .live-count-frame { opacity: 0.35; }
    Выглядит иначе, чем вкладки страницы: рамка, «таблетки» и подпись «Источник:», чтобы не путать
    с общими настройками оформления и звука ниже. */
 .size-hint { margin: 2px 0 10px; }
+.overlay-compact-labels { margin-top: 16px; }
 .size-card {
   padding: 12px;
   border: 1px solid var(--border, rgba(127, 127, 127, 0.25));

@@ -208,6 +208,7 @@ class MicRecognizer(Recognizer):
         elif kind == "mic_error":
             self.status = "mic_error"
             self.mic_name = None
+            self.monitor = False
             self.mic_error = data[0]
             self.mic_pending = False
             log.error("Микрофон: %s", data[0])

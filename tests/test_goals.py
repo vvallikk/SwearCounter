@@ -126,12 +126,10 @@ def test_increment_reports_milestone(make_client):
 def test_hub_milestone_for_big_delta(counter):
     hub = Hub(counter)
     hub.milestones = [10, 50]
-    sent = []
+    async def increment_message():
+        outbox = await hub.connect(object(), events_only=True)
+        await hub.increment(60)
+        assert outbox.get_nowait()["type"] == "state"
+        return outbox.get_nowait()
 
-    class Ws:
-        async def send_json(self, message):
-            sent.append(message)
-
-    hub.clients.add(Ws())
-    asyncio.run(hub.increment(60))
-    assert sent[0] == {"type": "increment", "count": 60, "delta": 60, "milestone": 50}
+    assert asyncio.run(increment_message()) == {"type": "increment", "count": 60, "delta": 60, "milestone": 50}

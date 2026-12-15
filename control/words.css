@@ -4,6 +4,31 @@
 .demo-stats #stats-clear { display:none }
 /* DEV-END */
 .tabs .tab { font-size:clamp(11px,2.85vw,14px); padding-inline:2px; overflow-wrap:anywhere }
+.wr-word-of-day {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+.wr-day-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: white;
+  font-size: 15px;
+}
+.wr-day-word, .wr-day-count { display: grid; gap: 2px; }
+.wr-day-word span, .wr-day-count span { color: var(--muted); font-size: 11px; }
+.wr-day-word strong { overflow-wrap: anywhere; font-size: 15px; }
+.wr-day-count { text-align: right; font-variant-numeric: tabular-nums; }
 .wr-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 }
 .wr-fields label { font-size:13px; color:var(--muted); min-width:0 }
 .wr-wide { grid-column:1/-1 }

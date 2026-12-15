@@ -251,6 +251,19 @@ def test_inactive_stream_reports_lost_microphone(worker, monkeypatch):
     assert worker.stream is not lost
 
 
+def test_inactive_stream_reconnects_without_command(worker, fake_vosk, monkeypatch):
+    monkeypatch.setattr(worker_module, "SILENCE_TIMEOUT", 0.03)
+    monkeypatch.setattr(worker_module, "MIC_RETRY_SECONDS", 0.03)
+    start_listening(worker)
+    lost = worker.stream
+    lost.active = False
+
+    worker.expect("mic_error")
+    assert worker.expect("listening") == ("listening", REALTEK, 44100)
+    assert lost.closed and worker.stream is not lost
+    assert fake_vosk.models_loaded == 1
+
+
 def test_silence_on_active_stream_is_not_an_error(worker, monkeypatch):
     monkeypatch.setattr(worker_module, "SILENCE_TIMEOUT", 0.05)
     start_listening(worker)

@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import os
+import shutil
 # DEV-BEGIN
 import random
 # DEV-END
@@ -60,6 +61,9 @@ class Stats:
         self._path = Path(path) if path is not None else None
         self._clock = clock
         self.display = WordDisplay()
+        self.save_error = False
+        self.recovered = False
+        self._preserve_original = False
         self.sessions: list[dict] = self._load()
         self._current: dict | None = None  # текущая сессия, заводится при первом слове
 
@@ -89,17 +93,24 @@ class Stats:
         return result
 
     def configure(self, display: WordDisplay) -> None:
+        previous = self.display
         self.display = display
-        self._save()
+        if not self._save():
+            self.display = previous
+            raise OSError("Не удалось сохранить настройки статистики")
 
     def new_session(self) -> None:
         """Сброс счёта: следующие слова пойдут в новую сессию."""
         self._current = None
 
     def clear(self) -> None:
-        self.sessions.clear()
+        previous = self.sessions
+        self.sessions = []
+        if not self._save():
+            self.sessions = previous
+            raise OSError("Не удалось очистить статистику")
         self._current = None
-        self._save()
+        self.recovered = False
 
     def top_words(self, limit: int = TOP_WORDS) -> list[list]:
         total: Counter[str] = Counter()
@@ -114,6 +125,8 @@ class Stats:
             "top": self.top_words(),
             "total": sum(s["count"] for s in self.sessions),
             "session_count": len(self.sessions),
+            "save_error": self.save_error,
+            "recovered": self.recovered,
         }
 
     def csv(self) -> str:
@@ -147,24 +160,51 @@ class Stats:
                 self.display = WordDisplay.model_validate(display)
             except (ValidationError, KeyError):
                 pass
-            return [_clean_session(s) for s in data["sessions"]][-MAX_SESSIONS:]
+            raw_sessions = data["sessions"]
+            if not isinstance(raw_sessions, list):
+                raise ValueError("sessions must be a list")
+            sessions = []
+            for session in raw_sessions:
+                try:
+                    sessions.append(_clean_session(session))
+                except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                    self._mark_recovery(e)
+            return sessions[-MAX_SESSIONS:]
         except FileNotFoundError:
             return []
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
-            log.warning("Не удалось прочитать %s (%s), статистика начнётся заново", self._path, e)
+            self._mark_recovery(e)
             return []
 
-    def _save(self) -> None:
+    def _mark_recovery(self, error: Exception) -> None:
+        self.recovered = self._preserve_original = True
+        log.warning("Не удалось прочитать часть статистики из %s: %s", self._path, error)
+
+    def _save(self) -> bool:
         if self._path is None:
-            return
+            return True
         # Как в counter.py: временный файл и замена, чтобы не получить битый json.
         tmp = self._path.with_suffix(".json.tmp")
         try:
+            if self._preserve_original:
+                backup = self._path.with_suffix(f".recovery-{time.time_ns()}.json")
+                try:
+                    shutil.copyfile(self._path, tmp)
+                except FileNotFoundError:
+                    if self._path.exists():
+                        raise
+                else:
+                    os.replace(tmp, backup)
+                self._preserve_original = False
             data = {"sessions": self.sessions, "display": self.display.model_dump()}
             tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self._path)
         except OSError as e:
+            self.save_error = True
             log.error("Не удалось сохранить статистику в %s: %s", self._path, e)
+            return False
+        self.save_error = False
+        return True
 
 
 # DEV-BEGIN

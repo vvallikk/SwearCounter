@@ -41,7 +41,7 @@
   }
 
   function setStatus(node, text, error, ok) {
-    node.textContent = text;
+    if (node.textContent !== text) node.textContent = text;
     node.classList.toggle("error", Boolean(error));
     node.classList.toggle("ok", Boolean(ok));
   }
@@ -127,8 +127,15 @@
   function showInSettings(node) {
     selectTab("settings");
     if (window.setSectionOpen) window.setSectionOpen(node, true);
-    node.scrollIntoView({ behavior: "smooth", block: "center" });
+    const scrollBehavior = document.documentElement.dataset.motion === "none"
+      || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    node.scrollIntoView({ behavior: scrollBehavior, block: "center" });
   }
+
+  $("words-quick").addEventListener("click", () => {
+    showInSettings($("words-section"));
+    $("word-list").focus({ preventScroll: true });
+  });
 
   $("update-badge").addEventListener("click", (event) => {
     event.preventDefault();
@@ -244,13 +251,17 @@
       area.value = text;
       document.body.append(area);
       area.select();
-      const ok = document.execCommand("copy");
-      area.remove();
-      return ok;
+      try {
+        return document.execCommand("copy");
+      } catch (e) {
+        return false;
+      } finally {
+        area.remove();
+      }
     }
   }
 
-  function bindCopyLink(button, url) {
+  function bindCopyLink(button, url, idleText = "Копировать") {
     const label = button.querySelector(".copy-label");
     let copiedTimer = null;
     button.addEventListener("click", async () => {
@@ -260,11 +271,12 @@
       clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
         button.classList.remove("copied");
-        label.textContent = "Копировать";
+        label.textContent = idleText;
       }, 2000);
     });
   }
   bindCopyLink($("overlay-url"), overlayUrl);
+  bindCopyLink($("copy-counter-source"), overlayUrl, "Скопировать ссылку для OBS");
   bindCopyLink($("timer-url"), timerOverlayUrl);
   const wordUrl = overlayUrl + "?show=words";
   $("wr-url").textContent = wordUrl;
@@ -489,6 +501,7 @@
       scenes: sceneChoices,
       label: activeSizeTab === "timer" ? timerLabelEl.value.trim() : activeSizeTab === "counter" ? labelTextEl.value.trim() : "",
       label_position: labelPositionEl.value,
+      compact_labels: compactLabelsEl.checked,
       scale,
       timer_scale: scale,
       goal_scale: scale,
@@ -573,6 +586,12 @@
       : "Пока пусто: сессия начинается с первого слова после запуска или сброса.";
     if (state.top.length) text += ` · чаще всего: ${state.top.slice(0, 5).map(([w, c]) => `${w} ${c}`).join(", ")}`;
     $("stats-summary").textContent = text;
+    const warning = $("stats-warning");
+    const message = state.save_error
+      ? "Не удалось записать статистику на диск."
+      : state.recovered ? "Часть истории повреждена. Исходный файл сохраняется для восстановления." : "";
+    warning.hidden = !message;
+    setStatus(warning, message, Boolean(message));
     $("stats-export").disabled = !n;
     $("stats-clear").disabled = !n;
     // DEV-BEGIN
@@ -681,6 +700,7 @@
   const micEl = $("mic");
   const micStatusEl = $("mic-status");
   const micRefreshBtn = $("mic-refresh");
+  const micRetryBtn = $("mic-retry");
   const micMonitorBtn = $("mic-monitor");
   const meterMaskEl = $("meter-mask");
 
@@ -695,7 +715,20 @@
     else if (loading) text = "Микрофон откроется, когда модель загрузится";
     else if (state.status === "no_model") text = "Микрофон откроется, когда модель скачается";
     else if (state.status === "no_key") text = "Микрофон откроется, когда будет введён API-ключ";
+    const quick = $("mic-quick");
+    const deviceName = $("mic-quick-name");
+    const activeDevice = state.mic_pending || state.mic_error ? "" : (state.mic || "");
+    const summary = state.mic_pending ? "Переключается…" : state.mic_error ? "Нет сигнала"
+      : state.mic ? "Работает" : loading ? "Загрузка модели…" : "Требует настройки";
     setStatus(micStatusEl, text, error);
+    deviceName.hidden = !activeDevice;
+    if (deviceName.textContent !== activeDevice) deviceName.textContent = activeDevice;
+    if (quick.dataset.state !== summary) {
+      quick.dataset.state = summary;
+      quick.textContent = summary;
+    }
+    quick.classList.toggle("mic-ready", Boolean(activeDevice));
+    micRetryBtn.hidden = !state.mic_error || state.mic_pending;
     showMonitor(Boolean(state.monitor));
     micMonitorBtn.disabled = !state.mic;
     if (!state.mic) targetLevel = 0;
@@ -740,7 +773,7 @@
   }
 
   micRefreshBtn.addEventListener("click", () => loadDevices(true));
-  micEl.addEventListener("change", async () => {
+  async function switchMic() {
     showMonitor(false); // новый микрофон начинаем без прослушивания
     setStatus(micStatusEl, "Переключение микрофона…");
     try {
@@ -749,7 +782,22 @@
       setStatus(micStatusEl, e.message, true);
       loadDevices();
     }
-  });
+  }
+  micEl.addEventListener("change", switchMic);
+  micRetryBtn.addEventListener("click", switchMic);
+  async function pollMic() {
+    try {
+      if (!$("tab-counter").hidden) {
+        const state = await api("GET", "/api/speech/mic");
+        showMic(state, state.status === "loading");
+      }
+    } catch (e) {
+      // Связь с сервером отслеживает WebSocket.
+    } finally {
+      setTimeout(pollMic, 2500);
+    }
+  }
+  setTimeout(pollMic, 2500);
   micMonitorBtn.addEventListener("click", async () => {
     const enable = micMonitorBtn.getAttribute("aria-pressed") !== "true";
     try {
@@ -1092,6 +1140,7 @@
       scenes: sceneChoices,
       label: labelTextEl.value.trim(),
       label_position: labelPositionEl.value,
+      compact_labels: compactLabelsEl.checked,
       scale: Number(scaleEls.counter.value),
       transition: transitionEl.value,
       entrance: entranceEl.value,
@@ -1271,9 +1320,33 @@
 
   const labelTextEl = $("label-text");
   const labelPositionEl = $("label-position");
+  const compactLabelsEl = $("overlay-compact-labels");
   const labelStatusEl = $("label-status");
   let labelTimer = null; // отправка текста ждёт, пока перестанут печатать
   let labelRequests = 0;
+  let savedCompactLabels = false;
+
+  function showServerCompactLabels(enabled) {
+    if (typeof enabled !== "boolean") return;
+    savedCompactLabels = enabled;
+    if (!compactLabelsEl.disabled) compactLabelsEl.checked = enabled;
+  }
+
+  compactLabelsEl.addEventListener("change", async () => {
+    compactLabelsEl.disabled = true;
+    sendPreviewStyle();
+    try {
+      const state = await api("POST", "/api/overlay/compact-labels", { enabled: compactLabelsEl.checked });
+      showServerCompactLabels(state.compact_labels);
+      setStatus(labelStatusEl, "");
+    } catch (e) {
+      setStatus(labelStatusEl, e.message, true);
+    } finally {
+      compactLabelsEl.disabled = false;
+      compactLabelsEl.checked = savedCompactLabels;
+      sendPreviewStyle();
+    }
+  });
 
   function showLabel(text, position) {
     $("label-section").hidden = false;
@@ -2334,6 +2407,7 @@
     wordListEl.replaceChildren(...listOptions(state.lists));
     renderCounters();
     wordListEl.value = state.active;
+    $("words-quick-name").textContent = state.lists.find((list) => list.id === state.active)?.name || "Выбрать список";
     const empty = !state.lists.length;
     $("words-edit").disabled = empty;
     setStatus(wordsStatusEl, empty ? "В папке нет ни одного списка" : "", empty);
@@ -2409,6 +2483,8 @@
   $("support-open").addEventListener("click", openSupport);
 
   const eventBanners = [...document.querySelectorAll(".event-banner[data-event-id]")];
+  const seasonalOverlays = $("seasonal-overlays");
+  const seasonalTitle = $("season-title");
   const winterPalette = $("winter-palette");
   const winterEffects = $("winter-effects");
   const liveCount = $("live-count");
@@ -2467,6 +2543,13 @@
       banner.classList.toggle("disabled", Boolean(event && !event.enabled));
       if (!event || !event.enabled) setStatus(banner.querySelector(".event-status"), "");
     }
+    const visibleBanners = eventBanners.filter((banner) => !banner.hidden);
+    seasonalOverlays.hidden = !visibleBanners.length;
+    if (seasonalOverlays.hidden) seasonalOverlays.open = false;
+    const title = visibleBanners.length === 1
+      ? visibleBanners[0].querySelector(".event-title").textContent
+      : "Сезонное оформление";
+    if (seasonalTitle.textContent !== title) seasonalTitle.textContent = title;
     if (activeEvents.length) document.documentElement.dataset.event = activeEvents[0];
     else delete document.documentElement.dataset.event;
     if (before !== activeEvents.join()) {
@@ -2562,6 +2645,7 @@
       else if (msg.type === "counters") showCounters(msg.counters);
       else if (msg.type === "extra_increment") showExtraCount(msg);
       else if (msg.type === "style") {
+        showServerCompactLabels(msg.compact_labels);
         showServerPreset(msg.preset);
         showServerLabel(msg.label, msg.label_position);
         showServerTimerLabel(msg.timer_label);
