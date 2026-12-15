@@ -45,10 +45,23 @@
   // DEV-END
   let cfg, request = 0, saving = false, previousDate = today();
   $("date").value = previousDate;
+  const duration = $("duration");
+  function validateDuration() {
+    const interval = +$("interval").value;
+    const max = interval ? interval*60-1 : 3600;
+    duration.max = max;
+    const overflow = interval && duration.valueAsNumber > max;
+    duration.setAttribute("aria-invalid", String(!duration.validity.valid));
+    $("duration-hint").textContent = overflow
+      ? tr("Показ должен быть короче интервала. Максимум: ", "Show duration must be shorter than the interval. Maximum: ") + max
+      : "";
+    return duration.validity.valid;
+  }
+  duration.addEventListener("input", validateDuration);
   function enable() {
     fields.forEach(field => field.disabled = !cfg || saving);
     if (!cfg || saving) return;
-    $("duration").max = cfg.interval ? cfg.interval*60 : 3600;
+    validateDuration();
     $("previous").disabled = cfg.period === "day";
   }
   function loadSettings(data) {
@@ -59,9 +72,11 @@
   }
   enable();
   $("settings").addEventListener("change", async () => {
-    const duration = $("duration");
-    duration.max = +$("interval").value * 60 || 3600;
-    if (!duration.reportValidity()) return;
+    if (!validateDuration()) {
+      $("status").textContent = "";
+      duration.reportValidity();
+      return;
+    }
     saving = true;
     ++request;
     enable();

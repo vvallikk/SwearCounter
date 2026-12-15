@@ -51,3 +51,5 @@
   .tabs .tab-indicator { display:none }
   .tabs.has-indicator .tab[aria-selected="true"] { background:var(--accent) }
 }
+#wr-duration[aria-invalid="true"] { border-color:var(--danger) }
+#wr-duration-hint:not(:empty) { display:block; margin-top:4px; color:var(--danger) }
