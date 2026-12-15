@@ -31,12 +31,13 @@ body {
   position: relative;
   isolation: isolate; /* вспышка лежит за подписью и числом, но не уходит за страницу */
   display: flex;
+  flex: none;
+  inline-size: max-content;
   align-items: center;
   gap: calc(var(--size) * 0.15);
   line-height: 1;
 }
 
-:root[data-thumbnail] .counter { flex: none; width: max-content; }
 :root[data-label-position="right"] .counter { flex-direction: row-reverse; }
 :root[data-label-position="top"] .counter { flex-direction: column; gap: calc(var(--size) * 0.05); }
 :root[data-label-position="bottom"] .counter { flex-direction: column-reverse; gap: calc(var(--size) * 0.05); }
@@ -44,7 +45,29 @@ body {
 /* Вокруг числа строятся вспышка, «+N» и искры */
 .number {
   position: relative;
+  flex: none;
 }
+
+.number-slot {
+  display: grid;
+  grid-template-columns: max-content;
+  flex: none;
+}
+
+.number-slot > .value {
+  grid-area: 1 / 1;
+  justify-self: center;
+  align-self: center;
+  font-kerning: none;
+  white-space: nowrap;
+}
+
+.number-slot > .number-sample {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.number-sample::before { content: attr(data-sample); }
 
 /* Внутри подписи --size — её размер: обводка и тени пресетов уменьшаются вместе с ней */
 .label {
@@ -52,6 +75,24 @@ body {
   font-size: var(--size);
   color: var(--color);
   white-space: nowrap;
+}
+
+/* Компактная подпись переносится в пределах выбранной позиции. */
+:root[data-compact-label] .label {
+  flex: none;
+  max-inline-size: 7em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.12;
+  text-align: right;
+}
+:root[data-compact-label][data-label-position="right"] .label {
+  text-align: left;
+}
+:root[data-compact-label]:is([data-label-position="top"], [data-label-position="bottom"]) .label {
+  max-inline-size: 13em;
+  text-align: center;
 }
 
 .value {

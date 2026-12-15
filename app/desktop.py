@@ -22,7 +22,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from . import SUPPORT_LINKS, __version__, i18n
-from .paths import ICON_FILE, WEBVIEW_DIR
+from .paths import FROZEN, ICON_FILE, WEBVIEW_DIR
 from .updater import Updater
 
 TITLE = i18n.TITLES[i18n.RU]
@@ -132,6 +132,15 @@ def run(
     import pystray
     import webview
     from PIL import Image
+
+    if not FROZEN:
+        # Запуск из исходников группируется отдельно от остальных окон python.exe.
+        set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+        set_app_id.argtypes = [wintypes.LPCWSTR]
+        set_app_id.restype = ctypes.c_long
+        result = set_app_id("SwearCounter.Development")
+        if result < 0:
+            log.warning("Не удалось задать идентификатор DEV на панели задач: 0x%08X", result & 0xFFFFFFFF)
 
     urls = Urls(sock.getsockname()[1])
     server = ServerThread(app, sock)
@@ -267,7 +276,12 @@ def run(
 
     try:
         # private_mode=False и свой storage_path: тема и выборы страницы управления сохраняются.
-        webview.start(on_started, private_mode=False, storage_path=str(WEBVIEW_DIR))
+        webview.start(
+            on_started,
+            private_mode=False,
+            storage_path=str(WEBVIEW_DIR),
+            icon=str(ICON_FILE.with_suffix(".ico")),
+        )
     finally:
         quitting.set()
         icon.stop()

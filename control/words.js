@@ -3,6 +3,8 @@
   const { minute, totals, periods, card, play } = WordRanks;
   const $ = id => document.getElementById("wr-" + id);
   const panel = document.getElementById("tab-statistics");
+  const overlayPanel = document.getElementById("tab-look");
+  const overlaySettings = document.getElementById("word-overlay");
   const language = document.documentElement.lang === "en" ? "en" : "ru";
   const tr = (ru,en) => language === "ru" ? ru : en;
   const today = () => new Date().toLocaleDateString("sv-SE");
@@ -126,7 +128,7 @@
   }
   $("replay").onclick = () => { if (cfg) preview(cfg,true); };
   async function refresh() {
-    if (panel.hidden || saving) return;
+    if ((panel.hidden && (overlayPanel.hidden || !overlaySettings.open)) || saving) return;
     // DEV-BEGIN
     if (generating) return;
     // DEV-END
@@ -136,7 +138,6 @@
     if ($("date").value === previousDate) $("date").value = date;
     previousDate = date;
     const from = new Date($("date").value+"T00:00");
-    if (!Number.isFinite(+from)) return;
     const start = minute(from);
     const end = minute(new Date(from.setDate(from.getDate()+1)));
     const midnight = new Date(now);
@@ -144,7 +145,6 @@
     const liveStart = Math.min(minute(midnight),minute(now)-119);
     try {
       const live = await get(liveStart,minute(now)+1);
-      const data = start === minute(midnight) ? live : await get(start,end);
       if (id !== request || saving) return;
       // DEV-BEGIN
       $("dev").hidden = live.demo === undefined;
@@ -157,16 +157,41 @@
       }
       // DEV-END
       if (JSON.stringify(cfg) !== JSON.stringify(live.display)) loadSettings(live.display);
-      chart.update(data.minutes,start,end,cfg.size);
+      $("data-status").hidden = true;
+      if (!panel.hidden) {
+        const [leader] = totals(live.minutes, minute(midnight), minute(now)+1);
+        $("word-of-day").hidden = !leader;
+        if (leader) {
+          $("day-word").textContent = leader[0];
+          $("day-count").textContent = leader[1].toLocaleString(language);
+        }
+      }
       liveData = live.minutes;
-      preview(cfg);
+      if (!overlayPanel.hidden && overlaySettings.open) preview(cfg);
+      if (!panel.hidden && Number.isFinite(start)) {
+        const selected = start === minute(midnight) ? live : await get(start,end);
+        if (id === request && !saving && !panel.hidden) chart.update(selected.minutes,start,end,cfg.size);
+      }
     } catch {
-      $("status").textContent = tr("Не удалось загрузить статистику","Could not load statistics");
+      if (id !== request) return;
+      const error = tr("Не удалось загрузить статистику","Could not load statistics");
+      if (!panel.hidden) {
+        $("data-status").textContent = error;
+        $("data-status").hidden = false;
+      } else {
+        $("status").textContent = error;
+      }
     }
   }
+  overlaySettings.addEventListener("toggle", () => {
+    if (overlaySettings.open) {
+      previewKey = null;
+      refresh();
+    }
+  });
   $("date").onchange = refresh;
   document.addEventListener("tabchange",()=>{
-    if (!panel.hidden) previewKey = null;
+    if (!overlayPanel.hidden) previewKey = null;
     refresh();
   });
   setInterval(refresh,5000);

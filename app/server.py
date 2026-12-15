@@ -15,6 +15,7 @@ from pathlib import Path
 
 from urllib.parse import unquote, urlsplit
 
+from anyio import create_task_group
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -46,6 +47,8 @@ log = logging.getLogger(__name__)
 # Что получают клиенты /ws/events (Streamer.bot и т. п.): только изменения счёта и паузы,
 # без уровня микрофона и таймера, которые идут несколько раз в секунду.
 EVENT_TYPES = ("state", "increment", "pause")
+WS_SEND_TIMEOUT = 1.0
+WS_QUEUE_SIZE = 64
 
 
 class Hub:
@@ -53,8 +56,8 @@ class Hub:
 
     def __init__(self, counter: Counter):
         self.counter = counter
-        self.clients: set[WebSocket] = set()
-        self.event_clients: set[WebSocket] = set()  # подключены к /ws/events
+        self.clients: dict[WebSocket, asyncio.Queue] = {}
+        self.event_clients: dict[WebSocket, asyncio.Queue] = {}  # подключены к /ws/events
         # Общий замок: изменение счёта и рассылка идут строго по очереди,
         # чтобы клиенты получали события в правильном порядке.
         self._lock = asyncio.Lock()
@@ -80,26 +83,29 @@ class Hub:
         # (было, стало) -> «проклятие» события (app/events.py): в increment уходит curse: true.
         self.curse: Callable[[int, int], bool] = lambda before, count: False
 
-    async def connect(self, ws: WebSocket, greeting: list[dict] = (), events_only: bool = False) -> None:
-        """Подключает клиента и отправляет ему счёт и сообщения greeting.
+    async def connect(self, ws: WebSocket, greeting: list[dict] = (), events_only: bool = False) -> asyncio.Queue:
+        """Ставит приветствие в очередь до новых событий счётчика.
 
         events_only: клиенту дальше идут только сообщения EVENT_TYPES, приветствие — только счёт.
         """
         async with self._lock:
-            await ws.send_json({"type": "state", "count": self.counter.value})
-            if events_only:
-                self.event_clients.add(ws)
-                return
-            await ws.send_json(self.pause_message())
-            await ws.send_json(self.timer.message())
-            await ws.send_json(self.goals_message())
-            for message in greeting:
-                await ws.send_json(message)
-            self.clients.add(ws)
+            outbox = asyncio.Queue(maxsize=WS_QUEUE_SIZE)
+            outbox.put_nowait({"type": "state", "count": self.counter.value})
+            if not events_only:
+                for message in (self.pause_message(), self.timer.message(), self.goals_message(), *greeting):
+                    outbox.put_nowait(message)
+            clients = self.event_clients if events_only else self.clients
+            clients[ws] = outbox
+            return outbox
 
     def disconnect(self, ws: WebSocket) -> None:
-        self.clients.discard(ws)
-        self.event_clients.discard(ws)
+        self.clients.pop(ws, None)
+        self.event_clients.pop(ws, None)
+
+    async def send_messages(self, ws: WebSocket, outbox: asyncio.Queue) -> None:
+        while ws in self.clients or ws in self.event_clients:
+            message = await outbox.get()
+            await asyncio.wait_for(ws.send_json(message), timeout=WS_SEND_TIMEOUT)
 
     async def increment(self, delta: int = 1, speech: bool = False, words: list[str] = ()) -> int:
         """speech: слова из распознавания; на паузе они не считаются. words — их корни для статистики."""
@@ -116,9 +122,9 @@ class Hub:
                 message["milestone"] = milestone
             if self.curse(before, count):
                 message["curse"] = True
-            await self._broadcast(message)
+            self._broadcast(message)
             self.timer.hit()
-            await self._broadcast(self.timer.message())
+            self._broadcast(self.timer.message())
             for listener in self.count_listeners:
                 listener(before, count)
             if mark is not None:
@@ -132,7 +138,7 @@ class Hub:
             if self.locked() or (speech and self.paused):
                 return self.extra.get(counter_id)["count"]
             count = self.extra.add_count(counter_id, delta)
-            await self._broadcast({"type": "extra_increment", "id": counter_id, "count": count, "delta": delta})
+            self._broadcast({"type": "extra_increment", "id": counter_id, "count": count, "delta": delta})
             return count
 
     def counters_message(self) -> dict:
@@ -142,9 +148,9 @@ class Hub:
         async with self._lock:
             count = await self.counter.reset()
             self.stats.new_session()
-            await self._broadcast({"type": "state", "count": count})
+            self._broadcast({"type": "state", "count": count})
             self.timer.reset()
-            await self._broadcast(self.timer.message())
+            self._broadcast(self.timer.message())
             return count
 
     def pause_message(self) -> dict:
@@ -162,24 +168,22 @@ class Hub:
                     self.timer.pause()
                 else:
                     self.timer.resume()
-                await self._broadcast(self.pause_message())
-                await self._broadcast(self.timer.message())
+                self._broadcast(self.pause_message())
+                self._broadcast(self.timer.message())
             return self.paused
 
     async def broadcast(self, message: dict) -> None:
         async with self._lock:
-            await self._broadcast(message)
+            self._broadcast(message)
 
-    async def _broadcast(self, message: dict) -> None:
-        clients = list(self.clients)
+    def _broadcast(self, message: dict) -> None:
+        clients = list(self.clients.items())
         if message.get("type") in EVENT_TYPES:
-            clients += self.event_clients
-        results = await asyncio.gather(
-            *(ws.send_json(message) for ws in clients), return_exceptions=True
-        )
-        # Клиенты, которым не удалось отправить, считаются отключёнными.
-        for ws, result in zip(clients, results, strict=True):
-            if isinstance(result, Exception):
+            clients.extend(self.event_clients.items())
+        for ws, outbox in clients:
+            try:
+                outbox.put_nowait(message)
+            except asyncio.QueueFull:
                 self.disconnect(ws)
 
 
@@ -286,6 +290,10 @@ class LabelChoice(BaseModel):
 
 class TimerLabelChoice(BaseModel):
     text: str
+
+
+class CompactLabelsChoice(BaseModel):
+    enabled: bool = Field(strict=True)
 
 
 class SoundRandomChoice(BaseModel):
@@ -628,6 +636,7 @@ def create_app(
             "label": settings.get("overlay_label", ""),
             "label_position": settings.get("overlay_label_position", DEFAULT_LABEL_POSITION),
             "timer_label": settings.get("overlay_timer_label", ""),
+            "compact_labels": settings.get("overlay_compact_labels") is True,
             "scale": settings.get(SCALE_SETTINGS["counter"], DEFAULT_SCALE),
             # Какие источники для OBS показывать: таймер по умолчанию да, отсчёт до цели нет
             # (кроме тех, у кого цель уже задана до появления галочки).
@@ -1116,7 +1125,10 @@ def create_app(
 
     @app.post("/api/stats/display")
     async def word_display(choice: WordDisplay):
-        viewed_stats().configure(choice)
+        try:
+            viewed_stats().configure(choice)
+        except OSError as e:
+            raise HTTPException(500, str(e)) from None
         return choice
 
     @app.get("/api/stats")
@@ -1150,12 +1162,26 @@ def create_app(
         if demo is not None:
             raise HTTPException(409, "Exit demo mode first")
         # DEV-END
-        hub.stats.clear()
+        try:
+            hub.stats.clear()
+        except OSError as e:
+            raise HTTPException(500, str(e)) from None
         return hub.stats.state()
 
     def cloud_keys() -> dict:
         keys = settings.get("cloud_keys", {})
         return keys if isinstance(keys, dict) else {}  # файл могли испортить вручную
+
+    @app.get("/api/speech/mic")
+    async def mic_state():
+        return {
+            "status": recognizer.status,
+            "mic": recognizer.mic_name,
+            "mic_error": recognizer.mic_error,
+            "mic_pending": recognizer.mic_pending,
+            "monitor": recognizer.monitor,
+            "monitor_error": recognizer.monitor_error,
+        }
 
     @app.get("/api/speech")
     async def get_speech():
@@ -1172,13 +1198,8 @@ def create_app(
                 for p in PROVIDERS.values()
             },
             "model": recognizer.model_path.name,
-            "status": recognizer.status,
+            **await mic_state(),
             "progress": recognizer.load_progress,
-            "mic": recognizer.mic_name,
-            "mic_error": recognizer.mic_error,
-            "mic_pending": recognizer.mic_pending,
-            "monitor": recognizer.monitor,
-            "monitor_error": recognizer.monitor_error,
             # Модель, которая включится сама, когда скачается.
             "wanted": wanted["model"] if downloader.state(wanted["model"] or "") else None,
         }
@@ -1402,6 +1423,12 @@ def create_app(
         await hub.broadcast(style_message())
         return await get_overlay()
 
+    @app.post("/api/overlay/compact-labels")
+    async def post_overlay_compact_labels(choice: CompactLabelsChoice):
+        settings.set("overlay_compact_labels", choice.enabled)
+        await hub.broadcast(style_message())
+        return overlay_state()
+
     @app.post("/api/overlay/scale")
     async def post_overlay_scale(choice: ScaleChoice):
         key = SCALE_SETTINGS.get(choice.source)
@@ -1552,42 +1579,54 @@ def create_app(
                 raise HTTPException(500, f"Не удалось открыть: {e}") from None
             return word_lists.state()
 
-    @app.websocket("/ws")
-    async def websocket_endpoint(ws: WebSocket):
+    async def serve_ws(ws: WebSocket, events_only: bool = False) -> None:
         if foreign_host(ws.headers.get("host")) or foreign_ws_origin(ws.headers.get("origin")):
             log.warning("Отклонено подключение WebSocket: %s", ws.headers.get("origin") or ws.headers.get("host"))
             await ws.close(code=1008)
             return
         await ws.accept()
+        greeting = [] if events_only else [events_message(), sound_message(), style_message(), hub.counters_message()]
+        outbox = await hub.connect(ws, greeting, events_only=events_only)
+
+        async def send_and_close():
+            try:
+                await hub.send_messages(ws, outbox)
+            except TimeoutError:
+                log.warning("Клиент WebSocket не принимает сообщения")
+            except (WebSocketDisconnect, OSError):
+                return
+            try:
+                await asyncio.wait_for(ws.close(code=1013), timeout=WS_SEND_TIMEOUT)
+            except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
+                pass
+
         try:
-            await hub.connect(ws, [events_message(), sound_message(), style_message(), hub.counters_message()])
-            log.info("Клиент подключён, всего: %d", len(hub.clients))
-            # Клиенты ничего не присылают; читаем только чтобы заметить отключение.
-            while True:
-                await ws.receive_text()
-        except WebSocketDisconnect:
-            pass
+            async with create_task_group() as tasks:
+                async def send():
+                    try:
+                        await send_and_close()
+                    finally:
+                        tasks.cancel_scope.cancel()
+
+                tasks.start_soon(send)
+                try:
+                    while True:
+                        await ws.receive_text()
+                except WebSocketDisconnect:
+                    pass
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             hub.disconnect(ws)
-            log.info("Клиент отключён, всего: %d", len(hub.clients))
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(ws: WebSocket):
+        await serve_ws(ws)
 
     @app.websocket("/ws/events")
     async def events_endpoint(ws: WebSocket):
         """Только события счёта и паузы — для Streamer.bot и других программ (docs/STREAMERBOT.md)."""
-        if foreign_host(ws.headers.get("host")) or foreign_ws_origin(ws.headers.get("origin")):
-            log.warning("Отклонено подключение WebSocket: %s", ws.headers.get("origin") or ws.headers.get("host"))
-            await ws.close(code=1008)
-            return
-        await ws.accept()
-        try:
-            await hub.connect(ws, events_only=True)
-            log.info("Подключена программа к /ws/events")
-            while True:
-                await ws.receive_text()
-        except WebSocketDisconnect:
-            pass
-        finally:
-            hub.disconnect(ws)
+        await serve_ws(ws, events_only=True)
 
     if custom_presets is not None:
         # Файлы наборов (style.css, картинки, звуки). Раньше /overlay, иначе его перехватит тот.

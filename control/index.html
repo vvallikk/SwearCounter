@@ -43,61 +43,67 @@
     <nav class="tabs" role="tablist" aria-label="Разделы">
       <button id="tab-btn-counter" class="tab" type="button" role="tab" data-tab="counter" aria-controls="tab-counter">Счётчик</button>
       <button id="tab-btn-statistics" class="tab" type="button" role="tab" data-tab="statistics" aria-controls="tab-statistics">Статистика</button>
-      <button id="tab-btn-look" class="tab" type="button" role="tab" data-tab="look" aria-controls="tab-look">Оформление</button>
+      <button id="tab-btn-look" class="tab" type="button" role="tab" data-tab="look" aria-controls="tab-look">Оверлеи</button>
       <button id="tab-btn-settings" class="tab" type="button" role="tab" data-tab="settings" aria-controls="tab-settings">Настройки</button>
     </nav>
 
+    <details id="seasonal-overlays" hidden data-animated-details>
+      <summary id="season-title">Сезонное оформление</summary>
+      <div class="disclosure-body">
+        <!-- Временное событие (app/events.py): видно только в его даты -->
+        <section class="event-banner" data-event-id="halloween" hidden>
+          <div class="event-on">
+            <div class="event-title">🎃 Хеллоуин до 1 ноября</div>
+            <p class="event-text">Оформление «Проклятый мат», скримеры вместо звона и проклятие на каждом 13-м мате.
+              После 1 ноября всё это пропадёт само.</p>
+            <div class="row event-actions">
+              <button class="event-apply" type="button">🦇 Включить Хеллоуин в OBS</button>
+              <button class="event-off secondary-btn" type="button">Выключить событие</button>
+            </div>
+          </div>
+          <div class="event-off-line">Хеллоуин выключен.
+            <button class="event-enable link-btn" type="button">Включить обратно</button></div>
+          <div class="event-status status-line" role="status"></div>
+        </section>
+        <section class="event-banner" data-event-id="new-year" hidden>
+          <div class="event-on">
+            <div class="winter-baubles" aria-hidden="true">
+              <i><span></span></i><i><span></span></i><i><span></span></i>
+            </div>
+            <div class="event-title">Новый год</div>
+            <div class="winter-dates">14 декабря — 14 января</div>
+            <p class="event-text">Снег, гирлянда и праздничный звон при прибавлении счёта.</p>
+            <div class="winter-options">
+              <label>
+                <span>Стиль оформления</span>
+                <select id="winter-palette">
+                  <option value="classic">Классический Новый год</option>
+                  <option value="ice">Ледяная ночь</option>
+                  <option value="christmas">Christmas</option>
+                </select>
+              </label>
+              <label>
+                <span>Зимние эффекты</span>
+                <select id="winter-effects">
+                  <option value="both">Снег и гирлянда</option>
+                  <option value="snow">Только снег</option>
+                  <option value="lights">Только гирлянда</option>
+                </select>
+              </label>
+            </div>
+            <div class="row event-actions">
+              <button class="event-apply" type="button">Применить новогоднюю тему</button>
+              <button class="event-off secondary-btn" type="button">Выключить событие</button>
+            </div>
+          </div>
+          <div class="event-off-line">Новогодняя тема выключена.
+            <button class="event-enable link-btn" type="button">Включить обратно</button></div>
+          <div class="event-status status-line" role="status"></div>
+        </section>
+      </div>
+    </details>
+
     <div id="tab-counter" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-counter">
-      <!-- Временное событие (app/events.py): видно только в его даты -->
-      <section class="event-banner" data-event-id="halloween" hidden>
-        <div class="event-on">
-          <div class="event-title">🎃 Хеллоуин до 1 ноября</div>
-          <p class="event-text">Оформление «Проклятый мат», скримеры вместо звона и проклятие на каждом 13-м мате.
-            После 1 ноября всё это пропадёт само.</p>
-          <div class="row event-actions">
-            <button class="event-apply" type="button">🦇 Включить Хеллоуин в OBS</button>
-            <button class="event-off secondary-btn" type="button">Выключить событие</button>
-          </div>
-        </div>
-        <div class="event-off-line">Хеллоуин выключен.
-          <button class="event-enable link-btn" type="button">Включить обратно</button></div>
-        <div class="event-status status-line" role="status"></div>
-      </section>
-      <section class="event-banner" data-event-id="new-year" hidden>
-        <div class="event-on">
-          <div class="winter-baubles" aria-hidden="true">
-            <i><span></span></i><i><span></span></i><i><span></span></i>
-          </div>
-          <div class="event-title">Новый год</div>
-          <div class="winter-dates">14 декабря — 14 января</div>
-          <p class="event-text">Снег, гирлянда и праздничный звон при прибавлении счёта.</p>
-          <div class="winter-options">
-            <label>
-              <span>Стиль оформления</span>
-              <select id="winter-palette">
-                <option value="classic">Классический Новый год</option>
-                <option value="ice">Ледяная ночь</option>
-                <option value="christmas">Christmas</option>
-              </select>
-            </label>
-            <label>
-              <span>Зимние эффекты</span>
-              <select id="winter-effects">
-                <option value="both">Снег и гирлянда</option>
-                <option value="snow">Только снег</option>
-                <option value="lights">Только гирлянда</option>
-              </select>
-            </label>
-          </div>
-          <div class="row event-actions">
-            <button class="event-apply" type="button">Применить новогоднюю тему</button>
-            <button class="event-off secondary-btn" type="button">Выключить событие</button>
-          </div>
-        </div>
-        <div class="event-off-line">Новогодняя тема выключена.
-          <button class="event-enable link-btn" type="button">Включить обратно</button></div>
-        <div class="event-status status-line" role="status"></div>
-      </section>
       <div class="live-count">
         <!-- Тот же оверлей, что в OBS (без звука): оформление, подпись и анимации выбранного стиля -->
         <iframe id="live-count" class="live-count-frame" src="/overlay/?mute=1&autohide=0&panelPreview=1" title="Счётчик" tabindex="-1"></iframe>
@@ -107,11 +113,153 @@
         Без мата: <b id="timer-now">0:00</b> · рекорд <b id="timer-record">0:00</b></div>
       <div id="goal-line" class="timer-line" data-source="goal" hidden>До цели: <b id="goal-left"></b></div>
       <div class="buttons">
-        <button id="inc" type="button">+1 (тест)</button>
         <button id="pause" type="button" aria-pressed="false">⏸ Пауза</button>
-        <button id="reset" type="button">Сбросить</button>
+        <button id="inc" type="button">+1</button>
       </div>
       <p id="pause-note" class="note pause-note" hidden>Пауза: сказанное не считается. Кнопки работают.</p>
+      <div class="counter-setup">
+        <details id="mic-details" data-animated-details>
+          <summary>
+            <span class="mic-summary-label">Микрофон
+              <span id="mic-quick-name" translate="no" hidden></span>
+            </span>
+            <strong id="mic-quick" role="status">Проверяем…</strong>
+          </summary>
+          <div class="disclosure-body">
+            <section id="mic-section" class="section" hidden>
+              <label class="section-title" for="mic">Микрофон</label>
+              <div class="row mic-devices">
+                <div class="select-wrap"><select id="mic"></select></div>
+                <button id="mic-retry" class="secondary-btn" type="button" hidden>Переподключить микрофон</button>
+                <button id="mic-refresh" class="secondary-btn" type="button" title="Обновить список микрофонов">Обновить устройства</button>
+              </div>
+              <div id="mic-scan-status" class="status-line" role="status"></div>
+              <div class="meter" title="Громкость микрофона" aria-hidden="true"><div id="meter-mask" class="meter-mask"></div></div>
+              <div class="row monitor-row">
+                <button id="mic-monitor" class="secondary-btn" type="button" aria-pressed="false">🎧 Слушать себя</button>
+                <p class="note">Звук микрофона пойдёт в наушники. Без наушников будет эхо.</p>
+              </div>
+              <div id="mic-status" class="status-line"></div>
+            </section>
+          </div>
+        </details>
+        <button id="words-quick" type="button"><span>Что считать</span><strong id="words-quick-name">Выбрать список</strong></button>
+      </div>
+      <button class="counter-obs secondary-btn" id="copy-counter-source" type="button"><span class="copy-label" aria-live="polite">Скопировать ссылку для OBS</span></button>
+      <details class="counter-details counter-more" data-animated-details>
+        <summary>Ещё</summary>
+        <div class="disclosure-body">
+          <button id="reset" class="secondary-btn" type="button">Сбросить</button>
+          <section id="counters-section" class="section" hidden>
+            <h2 class="section-title">Дополнительные счётчики</h2>
+            <p class="note">Свой список слов, счёт и оверлей — например, слова-паразиты отдельно от матов.
+              Статистика и OBS — только у основного счётчика.</p>
+            <div id="counters-list" class="counters-list"></div>
+            <form id="counter-add" class="row">
+              <input id="counter-name" class="text-input" maxlength="40" required placeholder="Название"
+                aria-label="Название нового счётчика">
+              <div class="select-wrap"><select id="counter-list" aria-label="Список слов нового счётчика"></select></div>
+              <button class="secondary-btn" type="submit">Добавить</button>
+            </form>
+            <div id="counters-status" class="status-line"></div>
+          </section>
+
+          <section id="highlights-section" class="section" hidden>
+            <h2 class="section-title">Хайлайты</h2>
+            <p class="note">Каждое засчитанное слово оставляет метку времени. Из меток собираются таймкоды для описания видео на YouTube.</p>
+            <ol id="highlights-list" class="highlights-list"></ol>
+            <p id="highlights-summary" class="note"></p>
+            <div class="highlights-options">
+              <label class="check-row"><input id="highlights-obs" type="checkbox"> Считать время от начала трансляции или записи в OBS</label>
+              <label class="check-row"><input id="highlights-chapter" type="checkbox"> Ставить главу в запись OBS на каждое слово</label>
+              <label class="check-row"><input id="highlights-clip" type="checkbox"> Сохранять клип из буфера повтора OBS</label>
+              <p class="note">Главы работают в OBS 30.2 и новее при записи в Hybrid MP4 или MOV, клипы — при включённом буфере повтора.</p>
+            </div>
+            <label class="highlights-lead">Таймкод раньше слова на, с <input id="highlights-lead" type="number" min="0" max="30" value="3"></label>
+            <div class="row">
+              <button id="highlights-copy" class="secondary-btn" type="button">Скопировать таймкоды</button>
+              <button id="highlights-txt" class="secondary-btn" type="button">Сохранить в TXT</button>
+              <button id="highlights-csv" class="secondary-btn" type="button">Сохранить в CSV</button>
+              <button id="highlights-restart" class="secondary-btn" type="button">Начать заново</button>
+            </div>
+            <div id="highlights-status" class="status-line"></div>
+          </section>
+        </div>
+      </details>
+    </div>
+
+    <div id="tab-statistics" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-statistics" hidden>
+      <!-- DEV-BEGIN -->
+      <section id="wr-dev" class="section" hidden>
+        <h2 class="section-title">Тестовые данные · DEV</h2>
+        <p class="note">Заменяют статистику в панели и OBS до выхода из тестового режима или перезапуска. Реальная история продолжает записываться.</p>
+        <form id="wr-generator">
+          <div class="wr-fields">
+            <label>Объём<select id="wr-preset">
+              <option value="50">Малый · 50</option>
+              <option value="1000" selected>Средний · 1 000</option>
+              <option value="100000">Огромный · 100 000</option>
+              <option value="custom">Свой объём</option>
+            </select></label>
+            <label>Количество слов<input id="wr-count" type="number" min="1" max="100000" required value="1000"></label>
+            <label class="wr-wide">Распределить за<select id="wr-hours">
+              <option value="1">Последний час</option>
+              <option value="24" selected>Последние сутки</option>
+              <option value="168">Последние 7 дней</option>
+            </select></label>
+          </div>
+          <div class="row">
+            <button type="submit" class="secondary-btn" id="wr-generate">Сгенерировать</button>
+            <button type="button" class="secondary-btn" id="wr-leave" hidden>Вернуть мои данные</button>
+          </div>
+          <div id="wr-demo-status" role="status" class="status-line"></div>
+        </form>
+      </section>
+      <!-- DEV-END -->
+      <section class="section">
+        <h2 class="section-title">Личный топ</h2>
+        <div id="wr-word-of-day" class="wr-word-of-day" hidden>
+          <span class="wr-day-mark" aria-hidden="true">✦</span>
+          <div class="wr-day-word">
+            <span>Слово дня</span>
+            <strong id="wr-day-word" translate="no"></strong>
+          </div>
+          <div class="wr-day-count">
+            <strong id="wr-day-count"></strong>
+            <span>Упоминаний</span>
+          </div>
+        </div>
+        <div class="wr-fields">
+          <label>Дата<input type="date" id="wr-date"></label>
+          <label>Слово на графике<select id="wr-word"></select></label>
+        </div>
+        <p id="wr-data-status" class="status-line" role="status" hidden></p>
+        <div id="wr-total" translate="no"></div>
+        <div class="wr-tools"><strong id="wr-window"></strong><button type="button" class="secondary-btn" id="wr-reset">Весь день</button></div>
+        <div id="wr-chart">
+          <div class="wr-grid"></div>
+          <div id="wr-bars"></div>
+          <div id="wr-selection"></div>
+          <div id="wr-start" class="wr-handle" tabindex="0" role="slider" aria-label="Начало"></div>
+          <div id="wr-end" class="wr-handle" tabindex="0" role="slider" aria-label="Конец"></div>
+        </div>
+        <div id="wr-axis"></div>
+        <div id="wr-ranking" translate="no"></div>
+        <p class="note">Учитываются совпадения из списка основного счётчика. Старые сессии без поминутной истории доступны ниже.</p>
+      </section>
+      <section id="stats-section" class="section" hidden>
+        <h2 class="section-title">История сессий</h2>
+        <div id="stats-chart" class="stats-chart" aria-label="Слов за последние сессии"></div>
+        <p id="stats-summary" class="note"></p>
+        <p id="stats-warning" class="status-line" role="status" hidden></p>
+        <div class="row">
+          <button id="stats-export" class="secondary-btn" type="button">Сохранить в CSV</button>
+          <button id="stats-clear" class="secondary-btn" type="button">Очистить</button>
+        </div>
+        <div id="stats-status" class="status-line"></div>
+      </section>
+    </div>
+    <div id="tab-look" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-look" hidden>
       <div class="obs-sources" role="group" aria-label="Источники для OBS">
         <div class="obs-sources-head">
           <span class="obs-sources-title">Источники для OBS</span>
@@ -145,141 +293,29 @@
           </button>
           <button id="goal-open" class="obs-open" type="button" title="Открыть оверлей в браузере по умолчанию" aria-label="Открыть в браузере">↗</button>
         </div>
+        <div class="obs-row">
+          <button id="wr-copy" class="obs-link" type="button"><span class="obs-name">Топ слов</span><span id="wr-url" class="obs-url"></span><span class="copy-label">Копировать</span></button>
+          <button id="wr-open" class="obs-open" type="button" title="Открыть оверлей в браузере по умолчанию" aria-label="Открыть в браузере">↗</button>
+        </div>
       </div>
-
-      <section id="counters-section" class="section" hidden>
-        <h2 class="section-title">Дополнительные счётчики</h2>
-        <p class="note">Свой список слов, счёт и оверлей — например, слова-паразиты отдельно от матов.
-          Статистика и OBS — только у основного счётчика.</p>
-        <div id="counters-list" class="counters-list"></div>
-        <form id="counter-add" class="row">
-          <input id="counter-name" class="text-input" maxlength="40" required placeholder="Название"
-            aria-label="Название нового счётчика">
-          <div class="select-wrap"><select id="counter-list" aria-label="Список слов нового счётчика"></select></div>
-          <button class="secondary-btn" type="submit">Добавить</button>
-        </form>
-        <div id="counters-status" class="status-line"></div>
-      </section>
-
-      <section id="mic-section" class="section" hidden>
-        <label class="section-title" for="mic">Микрофон</label>
-        <div class="row mic-devices">
-          <div class="select-wrap"><select id="mic"></select></div>
-          <button id="mic-refresh" class="secondary-btn" type="button" title="Обновить список микрофонов">Обновить устройства</button>
-        </div>
-        <div id="mic-scan-status" class="status-line" role="status"></div>
-        <div class="meter" title="Громкость микрофона" aria-hidden="true"><div id="meter-mask" class="meter-mask"></div></div>
-        <div class="row monitor-row">
-          <button id="mic-monitor" class="secondary-btn" type="button" aria-pressed="false">🎧 Слушать себя</button>
-          <p class="note">Звук микрофона пойдёт в наушники. Без наушников будет эхо.</p>
-        </div>
-        <div id="mic-status" class="status-line"></div>
-      </section>
-
-
-      <section id="highlights-section" class="section" hidden>
-        <h2 class="section-title">Хайлайты</h2>
-        <p class="note">Каждое засчитанное слово оставляет метку времени. Из меток собираются таймкоды для описания видео на YouTube.</p>
-        <ol id="highlights-list" class="highlights-list"></ol>
-        <p id="highlights-summary" class="note"></p>
-        <div class="highlights-options">
-          <label class="check-row"><input id="highlights-obs" type="checkbox"> Считать время от начала трансляции или записи в OBS</label>
-          <label class="check-row"><input id="highlights-chapter" type="checkbox"> Ставить главу в запись OBS на каждое слово</label>
-          <label class="check-row"><input id="highlights-clip" type="checkbox"> Сохранять клип из буфера повтора OBS</label>
-          <p class="note">Главы работают в OBS 30.2 и новее при записи в Hybrid MP4 или MOV, клипы — при включённом буфере повтора.</p>
-        </div>
-        <label class="highlights-lead">Таймкод раньше слова на, с <input id="highlights-lead" type="number" min="0" max="30" value="3"></label>
-        <div class="row">
-          <button id="highlights-copy" class="secondary-btn" type="button">Скопировать таймкоды</button>
-          <button id="highlights-txt" class="secondary-btn" type="button">Сохранить в TXT</button>
-          <button id="highlights-csv" class="secondary-btn" type="button">Сохранить в CSV</button>
-          <button id="highlights-restart" class="secondary-btn" type="button">Начать заново</button>
-        </div>
-        <div id="highlights-status" class="status-line"></div>
-      </section>
-    </div>
-
-    <div id="tab-statistics" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-statistics" hidden>
-      <!-- DEV-BEGIN -->
-      <section id="wr-dev" class="section" hidden>
-        <h2 class="section-title">Тестовые данные · DEV</h2>
-        <p class="note">Заменяют статистику в панели и OBS до выхода из тестового режима или перезапуска. Реальная история продолжает записываться.</p>
-        <form id="wr-generator">
-          <div class="wr-fields">
-            <label>Объём<select id="wr-preset">
-              <option value="50">Малый · 50</option>
-              <option value="1000" selected>Средний · 1 000</option>
-              <option value="100000">Огромный · 100 000</option>
-              <option value="custom">Свой объём</option>
-            </select></label>
-            <label>Количество слов<input id="wr-count" type="number" min="1" max="100000" required value="1000"></label>
-            <label class="wr-wide">Распределить за<select id="wr-hours">
-              <option value="1">Последний час</option>
-              <option value="24" selected>Последние сутки</option>
-              <option value="168">Последние 7 дней</option>
-            </select></label>
+      <details class="section counter-details" id="word-overlay" data-animated-details>
+        <summary>Оверлей топа слов</summary>
+        <div class="disclosure-body">
+          <div id="wr-settings" class="wr-fields">
+            <label>Вид топа<select id="wr-theme"><option value="list">Выпадающий список</option><option value="podium">Пьедестал</option><option value="ring">Кольцевая диаграмма</option></select></label>
+            <label>Слов в топе<select id="wr-size"><option value="3">3</option><option value="5">5</option><option value="10">10</option></select></label>
+            <label>Показать в OBS<select id="wr-period"><option value="day">За день</option><option value="hour">За час</option><option value="both">День и час</option></select></label>
+            <label>Выбор часа<select id="wr-previous"><option value="current">Текущий час</option><option value="previous">Прошлый час</option></select></label>
+            <label>Частота показа<select id="wr-interval"><option value="0">Всегда</option><option value="5">Каждые 5 минут</option><option value="15">Каждые 15 минут</option><option value="30">Каждые 30 минут</option><option value="60">Каждый час в :00</option></select></label>
+            <label>На экране, сек.<input type="number" id="wr-duration" min="1" max="3600" step="1" required value="10" aria-describedby="wr-duration-hint"><span id="wr-duration-hint" aria-live="polite"></span></label>
+            <label>Появление<select id="wr-entrance"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
+            <label>Исчезновение<select id="wr-exit"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
           </div>
-          <div class="row">
-            <button type="submit" class="secondary-btn" id="wr-generate">Сгенерировать</button>
-            <button type="button" class="secondary-btn" id="wr-leave" hidden>Вернуть мои данные</button>
-          </div>
-          <div id="wr-demo-status" role="status" class="status-line"></div>
-        </form>
-      </section>
-      <!-- DEV-END -->
-      <section class="section">
-        <h2 class="section-title">Личный топ</h2>
-        <div class="wr-fields">
-          <label>Дата<input type="date" id="wr-date"></label>
-          <label>Слово на графике<select id="wr-word"></select></label>
+          <div id="wr-status" class="status-line" role="status"></div>
+          <div class="wr-tools"><h2 class="section-title">Предпросмотр топа</h2><button class="secondary-btn" id="wr-replay" type="button">Повторить</button></div>
+          <div id="wr-preview" class="wr-stage" translate="no"></div>
         </div>
-        <div class="wr-tools"><strong id="wr-window"></strong><button type="button" class="secondary-btn" id="wr-reset">Весь день</button></div>
-        <div id="wr-chart">
-          <div class="wr-grid"></div>
-          <div id="wr-bars"></div>
-          <div id="wr-selection"></div>
-          <div id="wr-start" class="wr-handle" tabindex="0" role="slider" aria-label="Начало"></div>
-          <div id="wr-end" class="wr-handle" tabindex="0" role="slider" aria-label="Конец"></div>
-        </div>
-        <div id="wr-axis"></div>
-        <div id="wr-total" translate="no"></div>
-        <div id="wr-ranking" translate="no"></div>
-        <p class="note">Учитываются совпадения из списка основного счётчика. Старые сессии без поминутной истории доступны ниже.</p>
-      </section>
-      <section class="section">
-        <div class="obs-sources">
-          <div class="obs-sources-head"><span class="obs-sources-title">Источники для OBS</span><span class="obs-sources-sub">Вставьте ссылку в источник «Браузер»</span></div>
-          <div class="obs-row">
-            <button id="wr-copy" class="obs-link" type="button"><span class="obs-name">Топ слов</span><span id="wr-url" class="obs-url"></span><span class="copy-label">Копировать</span></button>
-            <button id="wr-open" class="obs-open" type="button" title="Открыть оверлей в браузере по умолчанию" aria-label="Открыть в браузере">↗</button>
-          </div>
-        </div>
-        <div id="wr-settings" class="wr-fields">
-          <label>Вид топа<select id="wr-theme"><option value="list">Выпадающий список</option><option value="podium">Пьедестал</option><option value="ring">Кольцевая диаграмма</option></select></label>
-          <label>Слов в топе<select id="wr-size"><option value="3">3</option><option value="5">5</option><option value="10">10</option></select></label>
-          <label>Показать в OBS<select id="wr-period"><option value="day">За день</option><option value="hour">За час</option><option value="both">День и час</option></select></label>
-          <label>Выбор часа<select id="wr-previous"><option value="current">Текущий час</option><option value="previous">Прошлый час</option></select></label>
-          <label>Частота показа<select id="wr-interval"><option value="0">Всегда</option><option value="5">Каждые 5 минут</option><option value="15">Каждые 15 минут</option><option value="30">Каждые 30 минут</option><option value="60">Каждый час в :00</option></select></label>
-          <label>На экране, сек.<input type="number" id="wr-duration" min="1" max="3600" step="1" required value="10" aria-describedby="wr-duration-hint"><span id="wr-duration-hint" aria-live="polite"></span></label>
-          <label>Появление<select id="wr-entrance"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
-          <label>Исчезновение<select id="wr-exit"><option value="slide">Сдвиг</option><option value="fade">Плавно</option><option value="zoom">Масштаб</option><option value="none">Без анимации</option></select></label>
-        </div>
-        <div id="wr-status" class="status-line" role="status"></div>
-        <div class="wr-tools"><h2 class="section-title">Предпросмотр топа</h2><button class="secondary-btn" id="wr-replay" type="button">Повторить</button></div>
-        <div id="wr-preview" class="wr-stage" translate="no"></div>
-      </section>
-      <section id="stats-section" class="section" hidden>
-        <h2 class="section-title">История сессий</h2>
-        <div id="stats-chart" class="stats-chart" aria-label="Слов за последние сессии"></div>
-        <p id="stats-summary" class="note"></p>
-        <div class="row">
-          <button id="stats-export" class="secondary-btn" type="button">Сохранить в CSV</button>
-          <button id="stats-clear" class="secondary-btn" type="button">Очистить</button>
-        </div>
-        <div id="stats-status" class="status-line"></div>
-      </section>
-    </div>
-    <div id="tab-look" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-look" hidden>
+      </details>
       <section id="label-section" class="section" hidden>
         <h2 class="section-title">Подпись и размер</h2>
         <p class="note size-hint">Свои для каждого источника в OBS. Оформление и звук ниже — общие.</p>
@@ -338,6 +374,11 @@
           </div>
         </div>
 
+        <label class="check-row overlay-compact-labels">
+          <input id="overlay-compact-labels" type="checkbox">
+          Компактные длинные подписи
+        </label>
+        <p class="note">Длинные подписи переносятся в выбранном положении. Настройка общая для числовых оверлеев и их превью.</p>
         <p class="note">Размер числа и подписи меняется вместе. Размер дополнительных счётчиков — в их настройках. 100% — размер по умолчанию. Больше окна источника в OBS счётчик не станет:
           чтобы он был крупнее, растяните сам источник.</p>
         <div id="label-status" class="status-line"></div>
@@ -721,8 +762,6 @@
       <button id="whatsnew-close" class="secondary-btn" type="button">Закрыть</button>
       <button id="whatsnew-action" class="secondary-btn primary-btn" type="button" hidden></button>
     </div>
-  </dialog>
-
   </dialog>
 
   <script src="/overlay/presets.js"></script>

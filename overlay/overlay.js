@@ -9,19 +9,24 @@
   const FIT_MIN_DIGITS = 3;
   const FIT_WIDTH = 0.9;
   const FIT_HEIGHT = 0.7;
+  const SAFE_WIDTH = 0.92;
+  const SAFE_HEIGHT = 0.76;
   // Размер 100% занимает лишь эту долю от подгонки под окно: остаётся запас, чтобы размер
   // больше 100% действительно увеличивал число (до краёв окна). Раньше 100% заполняло всё окно.
   const FIT_DEFAULT = 0.6;
   const PREVIEW_INTERVAL_MS = 2500;
   const PREVIEW_COUNT = 42;
-  const LABEL_RATIO = 0.85; // размер подписи от размера числа: почти такая же
+  const LABEL_RATIO = 0.85;
+  const COMPACT_LABEL_RATIO = 0.48;
+  const COMPACT_LABEL_MIN_LENGTH = 13;
 
   // --- Параметры из адреса: ?size=120&color=ffffff&mute=1&preset=neon&preview=1&counter=c1 ---
   const params = new URLSearchParams(location.search);
   // Без ?size число растягивается под размер окна (источника в OBS).
   const sizeParam = parseInt(params.get("size"), 10);
   const autoSize = !(sizeParam > 0);
-  let size = autoSize ? 120 : Math.min(Math.max(sizeParam, 16), 1000);
+  const requestedSize = autoSize ? 120 : Math.min(Math.max(sizeParam, 16), 1000);
+  let size = requestedSize;
   const colorRaw = (params.get("color") || "").replace(/^#/, "");
   // Явный цвет перекрывает цвет пресета; без него берётся цвет пресета.
   const colorOverride = /^([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(colorRaw) ? "#" + colorRaw : null;
@@ -50,14 +55,13 @@
   const root = document.documentElement;
   const motion = window.OVERLAY_MOTION;
   // Размер со страницы управления (число и подпись вместе): проценты от базового размера.
-  // baseSize — размер после подгонки под окно; size — число с учётом своего масштаба.
-  let baseSize = size;
   let scale = 1;
+  let compactLabels = false;
   function setSize(px) {
-    baseSize = px;
-    size = px * scale;
+    size = px;
     root.style.setProperty("--size", size + "px");
-    root.style.setProperty("--label-size", size * LABEL_RATIO + "px");
+    const labelRatio = root.hasAttribute("data-compact-label") ? COMPACT_LABEL_RATIO : LABEL_RATIO;
+    root.style.setProperty("--label-size", size * labelRatio + "px");
   }
   setSize(size);
 
@@ -65,14 +69,13 @@
     const next = Number(percent) / 100;
     if (!(next > 0) || next === scale) return; // сервер старее страницы или размер тот же
     scale = next;
-    if (autoSize) fitToWindow();
-    else setSize(baseSize);
+    fitToWindow();
   }
 
   // У каждого источника свой размер: счётчик, таймер, отсчёт до цели. Размер
   // дополнительного счётчика приходит в его описании (handleCounters).
   function applyScale(msg) {
-    if (counterId || thumbnail) return;
+    if (counterId) return;
     setScale(showTimer ? msg.timer_scale : showGoal ? msg.goal_scale : msg.scale);
   }
   if (preview) root.setAttribute("data-preview", "");
@@ -82,52 +85,71 @@
   const numberEl = document.getElementById("number");
   const labelEl = document.getElementById("label");
   const valueEl = document.getElementById("value");
+  const numberSlot = document.getElementById("number-slot");
   const glowEl = document.getElementById("glow");
 
-  // Во сколько раз можно увеличить счётчик при размере FIT_BASE_PX: plain — чтобы он занял
-  // обычную долю окна (размер 100%), edge — вплотную к краям окна (предел для размера больше 100%).
-  // Размеры без transform (offsetWidth), поэтому идущая анимация не мешает.
-  function fitScale() {
-    motion.settle(valueEl); // посреди смены числа в нём лишние цифры
-    const text = valueEl.textContent;
-    setSize(FIT_BASE_PX);
-    valueEl.textContent = thumbnail ? text : text.padStart(FIT_MIN_DIGITS, "0");
+  let numberPattern = "";
+  function reserveNumber(text) {
+    let pattern = text.replace(/\d/g, "0");
+    if (showTimer) {
+      if (!pattern.includes(":")) pattern = "00:00";
+      else if (pattern.split(":").length === 2) pattern = pattern.padStart(5, "0");
+    } else {
+      const sign = pattern.startsWith("-") ? "-" : "";
+      pattern = sign + "0".repeat(Math.max(FIT_MIN_DIGITS, pattern.length - sign.length));
+    }
+    if (pattern === numberPattern) return false;
+    numberPattern = pattern;
+    // Сетка резервирует ширину самого широкого разряда даже у шрифтов без табличных цифр.
+    const samples = Array.from("0123456789", (digit) => {
+      const sample = document.createElement("span");
+      sample.className = "value number-sample";
+      sample.setAttribute("aria-hidden", "true");
+      sample.dataset.sample = pattern.replaceAll("0", digit);
+      return sample;
+    });
+    numberSlot.replaceChildren(valueEl, ...samples);
+    return true;
+  }
+  reserveNumber(valueEl.textContent);
+
+  // Измеряем размеры без transform: движение цифр и самой сцены на раскладку не влияет.
+  function measureFit() {
     const width = counterEl.offsetWidth;
     const height = counterEl.offsetHeight;
-    valueEl.textContent = text;
     if (!width || !height) return null;
-    const ratioWidth = innerWidth / width;
-    const ratioHeight = innerHeight / height;
-    return { plain: Math.min(ratioWidth * FIT_WIDTH, ratioHeight * FIT_HEIGHT), edge: Math.min(ratioWidth, ratioHeight) };
+    const ratioWidth = innerWidth / (width + 1);
+    const ratioHeight = innerHeight / (height + 1);
+    return {
+      plain: Math.min(ratioWidth * FIT_WIDTH, ratioHeight * FIT_HEIGHT),
+      limit: Math.min(ratioWidth * SAFE_WIDTH, ratioHeight * SAFE_HEIGHT),
+    };
   }
 
-  // Подгоняет счётчик под окно, затем применяет свой размер, но не больше, чем влезает в окно:
-  // размер больше 100% растёт до краёв окна и дальше не вылезает.
-  let fitRetry = 0;
   function fitToWindow() {
-    if (!autoSize || (thumbnail && (!innerWidth || !innerHeight))) return;
-    const saved = scale;
-    scale = 1;
-    const fit = fitScale();
-    scale = saved;
-    if (fit === null) {
-      // Окно скрыто (вкладка страницы управления): подгоним, когда его покажут
-      setSize(FIT_BASE_PX);
-      if (!fitRetry) fitRetry = requestAnimationFrame(() => { fitRetry = 0; fitToWindow(); });
+    if (!innerWidth || !innerHeight) return;
+    const previousSize = size;
+    const compact = root.hasAttribute("data-compact-label");
+    // Общая база для обеих раскладок: освобождённое подписью место не растягивает сцену обратно.
+    root.removeAttribute("data-compact-label");
+    setSize(FIT_BASE_PX);
+    const standard = measureFit();
+    root.toggleAttribute("data-compact-label", compact);
+    if (compact) setSize(FIT_BASE_PX);
+    const current = compact ? measureFit() : standard;
+    if (!standard || !current) {
+      setSize(previousSize);
       return;
     }
-    if (thumbnail) {
-      // Единый кегль для тем без подписи. Длинные подписи и декор вписываем с запасом для анимации.
-      setSize(Math.min(innerHeight * 0.48, FIT_BASE_PX * fit.plain * 0.88));
-      return;
-    }
-    // setSize умножает на scale, поэтому делим: итоговый размер = min(plain * FIT_DEFAULT * scale, edge)
-    setSize(Math.max(8, Math.floor((FIT_BASE_PX * Math.min(fit.plain * FIT_DEFAULT * scale, fit.edge)) / scale)));
+    const preferred = !autoSize ? requestedSize
+      : thumbnail ? Math.min(innerHeight * 0.48, FIT_BASE_PX * standard.plain * 0.88)
+      : FIT_BASE_PX * standard.plain * FIT_DEFAULT;
+    setSize(Math.min(preferred * scale, FIT_BASE_PX * standard.limit, FIT_BASE_PX * current.limit));
   }
 
   window.addEventListener("resize", fitToWindow);
   if (document.fonts) document.fonts.ready.then(fitToWindow);
-  if (thumbnail) document.fonts?.addEventListener("loadingdone", fitToWindow);
+  document.fonts?.addEventListener("loadingdone", fitToWindow);
 
   // animate — сыграть смену числа (overlay/motion.js), calm — спокойный вариант для таймера
   let shownText = valueEl.textContent;
@@ -137,9 +159,8 @@
     shownText = text;
     endCensor();
     motion.settle(valueEl);
-    const grew = text.length !== valueEl.textContent.length;
     valueEl.textContent = text;
-    if (grew) fitToWindow();
+    if (reserveNumber(text)) fitToWindow();
     if (animate && from !== text) motion.changeNumber(valueEl, from, text, transition, { calm });
   }
 
@@ -206,6 +227,7 @@
   function applyPreset(id) {
     wantedPreset = id;
     const preset = findPreset(previewPreset || id);
+    if (presetApplied && preset.id === currentPreset) return;
     // Смена оформления на лету — мягкий переход, а не резкая подмена
     if (preset.id !== currentPreset && presetApplied && !hidden) {
       counterEl.animate(
@@ -724,10 +746,16 @@
   }
 
   // Подпись рядом с числом: text — строка (пустая — без подписи), position — left/right/top/bottom
-  function applyLabel(text, position) {
+  function applyLabel(text, position, compact = compactLabels) {
+    const compactMode = compact === true;
+    const placement = position || "left";
+    if (text === labelEl.textContent && placement === root.dataset.labelPosition && compactMode === compactLabels) return;
+    compactLabels = compactMode;
     labelEl.textContent = text;
     labelEl.hidden = !text;
-    root.setAttribute("data-label-position", position || "left");
+    root.dataset.labelPosition = placement;
+    root.toggleAttribute("data-compact-label", compactLabels && Boolean(text)
+      && Array.from(text.trim()).length >= COMPACT_LABEL_MIN_LENGTH);
     fitToWindow();
   }
 
@@ -739,9 +767,9 @@
     else if (fixedTransition === null && typeof msg.transition === "string") transition = motion.resolveTransition(msg.transition);
     // Подпись со страницы управления относится к счёту. У цели она из адреса,
     // у таймера — из адреса, а если её там нет, то со страницы управления.
-    if (showTimer) applyLabel(timerLabel || msg.timer_label || "", msg.label_position);
-    else if (ownLabel) applyLabel(timerLabel, msg.label_position);
-    else if (typeof msg.label === "string") applyLabel(msg.label, msg.label_position);
+    if (showTimer) applyLabel(timerLabel || msg.timer_label || "", msg.label_position, msg.compact_labels);
+    else if (ownLabel) applyLabel(timerLabel, msg.label_position, msg.compact_labels);
+    else if (typeof msg.label === "string") applyLabel(msg.label, msg.label_position, msg.compact_labels);
   }
 
   // --- Таймер «без мата» (?show=timer): сервер присылает состояние, секунды отсчитываем здесь ---
@@ -827,7 +855,7 @@
       applyScale(msg);
       if (typeof msg.transition === "string") transition = motion.resolveTransition(msg.transition);
       if (typeof msg.entrance === "string") entrance = motion.resolveEntrance(msg.entrance);
-      if (typeof msg.label === "string") applyLabel(msg.label, msg.label_position);
+      if (typeof msg.label === "string") applyLabel(msg.label, msg.label_position, msg.compact_labels);
       if (typeof msg.visible === "boolean") {
         // Пока iframe был скрыт, мерить было нечего: подгоняем размер, когда его показали.
         if (msg.visible && !shown) fitToWindow();
@@ -934,7 +962,7 @@
           labelPosition = msg.label_position;
           applyScale(msg);
           applyMotion(msg);
-          applyLabel(extraLabel, labelPosition);
+          applyLabel(extraLabel, labelPosition, msg.compact_labels);
         } else if (msg.type === "presets") {
           location.reload();
         }

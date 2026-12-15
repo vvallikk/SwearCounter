@@ -1,5 +1,6 @@
 """HTTP API и WebSocket (без /api/sound: звук переписывается отдельно)."""
 
+import asyncio
 import re
 import time
 from datetime import date
@@ -136,6 +137,18 @@ def test_switch_model_unknown(client, recognizer):
     response = client.post("/api/speech/model", json={"model": "нет-такой"})
     assert response.status_code == 404
     assert recognizer.calls == [("start",)]
+
+
+def test_mic_state_tracks_disconnect(client, recognizer):
+    assert client.get("/api/speech/mic").json()["mic"] == REALTEK
+    recognizer.status = "mic_error"
+    recognizer.mic_name = None
+    recognizer.mic_error = "Микрофон отключён"
+
+    state = client.get("/api/speech/mic").json()
+    assert state["status"] == "mic_error"
+    assert state["mic"] is None
+    assert state["mic_error"] == "Микрофон отключён"
 
 
 class FakeDownloader:
@@ -422,6 +435,37 @@ def test_ws_disconnect_removes_client(client, hub):
     assert len(hub.clients) == 0
 
 
+def test_slow_ws_does_not_delay_other_clients(hub, monkeypatch):
+    monkeypatch.setattr(server, "WS_QUEUE_SIZE", 4)
+
+    async def exercise():
+        sending = asyncio.Event()
+
+        class SlowClient:
+            async def send_json(self, message):
+                sending.set()
+                await asyncio.Event().wait()
+
+        slow = SlowClient()
+        fast = object()
+        outbox = await hub.connect(slow, events_only=True)
+        sender = asyncio.create_task(hub.send_messages(slow, outbox))
+        try:
+            await asyncio.wait_for(sending.wait(), 0.5)
+            fast_queue = await hub.connect(fast, events_only=True)
+            assert fast_queue.get_nowait()["type"] == "state"
+            for count in range(1, 7):
+                assert await asyncio.wait_for(hub.increment(), 0.2) == count
+                assert fast_queue.get_nowait()["count"] == count
+            assert slow not in hub.event_clients
+            assert fast in hub.event_clients
+        finally:
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)
+
+    asyncio.run(exercise())
+
+
 # --- прослушивание микрофона ---
 
 
@@ -507,7 +551,7 @@ def test_preset_is_saved_and_broadcast(client, settings_path):
         assert client.post("/api/overlay/preset", json={"preset": "neon"}).json()["preset"] == "neon"
         assert ws.receive_json() == {
             "type": "style", "preset": "neon", "label": "", "label_position": "left", "timer_label": "", "scale": 100, "timer_enabled": True, "goal_enabled": False,
-            "timer_scale": 100, "goal_scale": 100,
+            "timer_scale": 100, "goal_scale": 100, "compact_labels": False,
             "transition": "roll", "entrance": "fade", "autohide": 0,
         }
     assert client.get("/api/overlay").json()["preset"] == "neon"
@@ -517,7 +561,7 @@ def test_preset_is_saved_and_broadcast(client, settings_path):
 def test_default_overlay_style(client):
     assert client.get("/api/overlay").json() == {
         "preset": "swearcounter", "label": "", "label_position": "left", "timer_label": "", "scale": 100, "timer_enabled": True, "goal_enabled": False, "timer_scale": 100, "goal_scale": 100,
-        "transition": "roll", "entrance": "fade", "autohide": 0,
+        "transition": "roll", "entrance": "fade", "autohide": 0, "compact_labels": False,
     }
 
 
@@ -559,7 +603,7 @@ def test_label_is_saved_and_broadcast(client, settings_path):
         skip_greeting(ws)
         response = client.post("/api/overlay/label", json={"text": "  Маты:\n ", "position": "top"})
         expected = {"preset": "swearcounter", "label": "Маты:", "label_position": "top", "timer_label": "", "scale": 100, "timer_enabled": True, "goal_enabled": False, "timer_scale": 100, "goal_scale": 100,
-                    "transition": "roll", "entrance": "fade", "autohide": 0}
+                    "transition": "roll", "entrance": "fade", "autohide": 0, "compact_labels": False}
         assert response.json() == expected
         assert ws.receive_json() == {"type": "style", **expected}
     assert Settings(settings_path).get("overlay_label") == "Маты:"
@@ -584,6 +628,20 @@ def test_timer_label_is_saved_and_broadcast(client, settings_path):
         assert ws.receive_json()["timer_label"] == "Без мата:"
     assert Settings(settings_path).get("overlay_timer_label") == "Без мата:"
     assert client.post("/api/overlay/timer-label", json={"text": ""}).json()["timer_label"] == ""
+
+
+def test_compact_labels_toggle_is_saved_and_broadcast(client, settings_path):
+    assert Settings(settings_path).get("overlay_compact_labels") is None
+    with client.websocket_connect("ws://localhost/ws") as connected:
+        skip_greeting(connected)
+        assert client.get("/api/overlay").json()["compact_labels"] is False
+        for enabled in (True, False):
+            response = client.post("/api/overlay/compact-labels", json={"enabled": enabled})
+            assert response.json()["compact_labels"] is enabled
+            assert connected.receive_json() == {"type": "style", **response.json()}
+            assert Settings(settings_path).get("overlay_compact_labels") is enabled
+
+    assert client.post("/api/overlay/compact-labels", json={"enabled": "true"}).status_code == 422
 
 
 def test_scale_is_saved_and_broadcast(client, settings_path):

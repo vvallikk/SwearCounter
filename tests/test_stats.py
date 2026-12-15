@@ -67,6 +67,38 @@ def test_broken_file_starts_over(tmp_path, content):
     assert Stats(path).sessions == []
 
 
+def test_damaged_session_keeps_readable_history_and_original(tmp_path):
+    path = tmp_path / "stats.json"
+    original = json.dumps({"sessions": [
+        {"start": 60, "end": 60, "count": 3, "words": {"one": 3}},
+        {"start": 120, "end": 120, "count": 1, "words": None},
+    ]})
+    path.write_text(original, encoding="utf-8")
+    history = Stats(path, clock=Clock())
+    assert history.state()["recovered"]
+    assert history.state()["total"] == 3
+
+    history.add(1, ["one"])
+    assert Stats(path).state()["total"] == 4
+    backup, = tmp_path.glob("stats.recovery-*.json")
+    assert backup.read_text(encoding="utf-8") == original
+
+
+def test_failed_clear_keeps_history_and_reports_error(tmp_path, monkeypatch):
+    path = tmp_path / "stats.json"
+    history = Stats(path, clock=Clock())
+    history.add(1, ["one"])
+
+    def deny_replace(*args):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(stats.os, "replace", deny_replace)
+    with pytest.raises(OSError, match="Не удалось очистить"):
+        history.clear()
+    assert history.state()["save_error"]
+    assert history.state()["total"] == Stats(path).state()["total"] == 1
+
+
 def test_old_sessions_dropped(monkeypatch):
     monkeypatch.setattr(stats, "MAX_SESSIONS", 3)
     s = Stats(clock=Clock())

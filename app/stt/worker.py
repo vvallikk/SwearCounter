@@ -8,8 +8,8 @@
 
     ("loaded", секунды)               модель загружена в память
     ("listening", микрофон, частота)  микрофон открыт, идёт распознавание
-    ("mic_error", описание)           микрофон не открылся; модель остаётся
-                                      в памяти и ждёт другой микрофон
+    ("mic_error", описание)           микрофон не открылся; модель остаётся в памяти,
+                                      выбранное устройство проверяется повторно
     ("text", текст, is_final)         распознанный текст
     ("level", пик)                    громкость последнего куска звука, 0..1
     ("monitor", включено, ошибка)     прослушивание включилось/выключилось;
@@ -37,6 +37,8 @@ from multiprocessing.connection import Connection
 BLOCK_SECONDS = 0.1  # длина куска звука: распознавателю и для индикатора громкости
 MONITOR_MAX_SECONDS = 0.3  # больше в очереди прослушивания не копим, иначе растёт задержка
 SILENCE_TIMEOUT = 3.0  # столько секунд без звука — повод проверить, жив ли микрофон
+MIC_RETRY_SECONDS = 3.0
+MAX_AUDIO_CHUNKS = 20  # до двух секунд звука в очереди
 
 
 class MicrophoneLost(Exception):
@@ -63,7 +65,7 @@ class _Worker:
     def __init__(self, results: Connection, commands: Connection, device: int | str | None):
         self.results = results
         # Куски звука из микрофона; None — сигнал «пришла команда».
-        self.chunks: queue.Queue[bytes | None] = queue.Queue()
+        self.chunks: queue.Queue[bytes | None] = queue.Queue(maxsize=MAX_AUDIO_CHUNKS)
         self._lock = threading.Lock()
         self._pending_device = device
         self._device_changed = False  # пришла команда сменить микрофон
@@ -80,15 +82,20 @@ class _Worker:
         engine = load_engine(model_path) if api_key is None else load_engine(model_path, api_key=api_key)
         self.results.send(("loaded", time.monotonic() - started))
 
+        last_error = None
         while True:
             device = self._take_device()
             try:
                 stream, samplerate, name = self._open(device)
             except Exception as e:
-                # Модель не выгружаем: ждём, пока выберут другой микрофон.
-                self.results.send(("mic_error", str(e)))
-                self._wait_for_command()
+                error = str(e)
+                if last_error != error:
+                    self.results.send(("mic_error", error))
+                    last_error = error
+                if self._wait_to_retry():
+                    last_error = None
                 continue
+            last_error = None
             try:
                 self.results.send(("listening", name, samplerate))
                 self._recognize(engine.session(samplerate), stream, samplerate)
@@ -100,9 +107,9 @@ class _Worker:
                 self.monitor.stop()
                 _close_stream(stream)
             if lost:
-                # Поток уже закрыт; модель в памяти, ждём другой (или тот же, снова подключённый) микрофон.
+                self._monitor_wanted = False
                 self.results.send(("mic_error", f"Микрофон «{name}» перестал отвечать"))
-                self._wait_for_command()
+                self._wait_to_retry()
 
     def _open(self, device: int | str | None):
         import sounddevice as sd
@@ -115,7 +122,7 @@ class _Worker:
         samplerate = int(info["default_samplerate"])
 
         def callback(indata, frames, time_info, status) -> None:
-            self.chunks.put(bytes(indata))
+            self._enqueue(bytes(indata))
 
         stream = sd.RawInputStream(
             device=index,
@@ -131,18 +138,18 @@ class _Worker:
     def _recognize(self, session, stream, samplerate: int) -> None:
         """Распознаёт звук, пока не придёт команда сменить микрофон."""
         while True:
+            with self._lock:
+                if self._device_changed:
+                    return
+            if self.monitor.running != self._monitor_wanted:
+                self._apply_monitor(samplerate)
             try:
                 data = self.chunks.get(timeout=SILENCE_TIMEOUT)
             except queue.Empty:
-                if not stream.active:  # например, микрофон отключили
+                if not stream.active:
                     raise MicrophoneLost from None
                 continue
             if data is None:
-                with self._lock:
-                    if self._device_changed:
-                        return  # смена микрофона важнее: прослушивание закроется вместе с ним
-                if self.monitor.running != self._monitor_wanted:
-                    self._apply_monitor(samplerate)
                 continue
             self.results.send(("level", peak_level(data)))
             self.monitor.feed(data)
@@ -162,9 +169,22 @@ class _Worker:
             return
         self.results.send(("monitor", True, None))
 
-    def _wait_for_command(self) -> None:
-        while self.chunks.get() is not None:
-            pass
+    def _wait_to_retry(self) -> bool:
+        deadline = time.monotonic() + MIC_RETRY_SECONDS
+        while True:
+            with self._lock:
+                if self._device_changed:
+                    return True
+            try:
+                self.chunks.get(timeout=max(0, deadline - time.monotonic()))
+            except queue.Empty:
+                return False
+
+    def _enqueue(self, data: bytes | None) -> None:
+        try:
+            self.chunks.put_nowait(data)
+        except queue.Full:
+            pass  # Команды хранятся отдельно, а переполненная очередь уже будит обработчик.
 
     def _take_device(self) -> int | str | None:
         # Звук старого микрофона больше не нужен. Очередь чистим до чтения
@@ -190,10 +210,10 @@ class _Worker:
                     self._device_changed = True
                 # Новый микрофон начинаем без прослушивания: его включают осознанно.
                 self._monitor_wanted = False
-                self.chunks.put(None)
+                self._enqueue(None)
             elif kind == "monitor":
                 self._monitor_wanted = bool(value)
-                self.chunks.put(None)
+                self._enqueue(None)
 
 
 def _close_stream(stream) -> None:
