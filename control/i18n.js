@@ -82,6 +82,9 @@
     "История сессий": "Session history",
     // Заголовок и вкладки
     "Счётчик матов — управление": "Swear Counter — control",
+    // DEV-BEGIN
+    "DEV Счётчик матов — управление": "DEV Swear Counter — control",
+    // DEV-END
     "Счётчик матов": "Swear Counter",
     "Поддержать автора": "Support the author",
     "Нет связи с сервером": "No connection to the server",
@@ -308,6 +311,7 @@
     "Оформление счётчика": "Counter look",
     "Превью оформления": "Look preview",
     "Увеличить превью": "Enlarge preview",
+    "Обновить превью": "Refresh preview",
     "Установить оформление…": "Install a look…",
     "Установить по ссылке…": "Install from a link…",
     "📦 Сохранить архивом": "📦 Save as archive",

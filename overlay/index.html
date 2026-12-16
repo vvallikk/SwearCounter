@@ -7,7 +7,8 @@
     {
       const query = new URLSearchParams(location.search);
       if (query.get("show") === "words") document.documentElement.dataset.show = "words";
-      if (window.parent !== window && query.get("preview") === "1" && query.get("waitStyle") === "1") {
+      const waitsForStyle = query.get("preview") === "1" && query.get("waitStyle") === "1";
+      if (window.parent !== window && (waitsForStyle || query.get("panelPreview") === "1")) {
         document.documentElement.style.opacity = "0";
       }
     }

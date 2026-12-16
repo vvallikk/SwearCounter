@@ -158,15 +158,21 @@ def run(
     def notify(text: str) -> None:
         icon.notify(text, i18n.title(language()))
 
-    def tray_title() -> str:
+    def window_title() -> str:
         title = f"{i18n.title(language())} v{__version__}"
+        # DEV-BEGIN
+        title = f"DEV {title}"
+        # DEV-END
+        return title
+
+    def tray_title() -> str:
+        title = window_title()
         if updater is not None and updater.info is not None:
             title = tr("{} (доступна v{})").format(title, updater.info["latest"])
         return title
 
-    title = f"{i18n.title(language())} v{__version__}"
     window = webview.create_window(
-        title, urls.control, width=960, height=860, min_size=(480, 480), hidden=hidden
+        window_title(), urls.control, width=960, height=860, min_size=(480, 480), hidden=hidden
     )
     quitting = threading.Event()
 
@@ -242,7 +248,7 @@ def run(
     icon = pystray.Icon(
         "SwearCounter",
         Image.open(ICON_FILE),
-        title,
+        tray_title(),
         menu=pystray.Menu(
             pystray.MenuItem(label("Открыть"), show, default=True),
             pystray.MenuItem(update_label, open_update, visible=has_update),
@@ -262,7 +268,7 @@ def run(
         try:
             icon.title = tray_title()
             icon.update_menu()
-            window.set_title(f"{i18n.title(language())} v{__version__}")
+            window.set_title(window_title())
         except Exception as e:  # окно могло уже закрыться при выходе
             log.warning("Не удалось сменить язык окна и трея: %s", e)
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="ru" data-theme="dark" data-event="">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -107,6 +107,7 @@
       <div class="live-count">
         <!-- Тот же оверлей, что в OBS (без звука): оформление, подпись и анимации выбранного стиля -->
         <iframe id="live-count" class="live-count-frame" src="/overlay/?mute=1&autohide=0&panelPreview=1" title="Счётчик" tabindex="-1"></iframe>
+        <button id="live-count-refresh" class="square-btn live-count-refresh" type="button" title="Обновить превью" aria-label="Обновить превью"><span aria-hidden="true">⟳</span></button>
         <div id="count" class="count sr-only">—</div>
       </div>
       <div class="timer-line" data-source="timer" title="Сколько удалось продержаться без нужных слов. Рекорд — с запуска программы или сброса счёта; на паузе таймер стоит.">

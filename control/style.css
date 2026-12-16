@@ -828,6 +828,13 @@ body.offline .count { opacity: 0.45; }
 }
 .live-count:has(.count.paused) .live-count-frame { opacity: 0.45; }
 body.offline .live-count-frame { opacity: 0.35; }
+.live-count-refresh {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  width: 36px;
+  height: 36px;
+}
 
 /* --- Облачные модели: сервисы группами, ключ один раз --- */
 .model-tabs {

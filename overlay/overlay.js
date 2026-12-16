@@ -35,6 +35,9 @@
   const preview = params.get("preview") === "1";
   const thumbnail = preview && params.get("thumbnail") === "1";
   const panelPreview = params.get("panelPreview") === "1" && window.parent !== window;
+  let panelReady = false;
+  let panelStyleReceived = false;
+  let panelSelectionReceived = false;
   // ?preset=<id> закрепляет пресет; без него пресет приходит по WebSocket.
   const fixedPreset = params.get("preset") || null;
   // ?show=timer — вместо счёта таймер «без мата», ?show=goal — сколько осталось до цели.
@@ -229,7 +232,7 @@
     const preset = findPreset(previewPreset || id);
     if (presetApplied && preset.id === currentPreset) return;
     // Смена оформления на лету — мягкий переход, а не резкая подмена
-    if (preset.id !== currentPreset && presetApplied && !hidden) {
+    if (preset.id !== currentPreset && presetApplied && !hidden && (!panelPreview || panelReady)) {
       counterEl.animate(
         [
           { opacity: 0, filter: "blur(6px)", transform: "scale(0.94)" },
@@ -797,6 +800,16 @@
 
   applyPreset(fixedPreset || "classic");
 
+  function revealPreview() {
+    // Первая подгонка уже запросила шрифт выбранной темы.
+    Promise.resolve(document.fonts?.ready).then(() => {
+      requestAnimationFrame(() => {
+        fitToWindow();
+        root.style.removeProperty("opacity");
+      });
+    });
+  }
+
   // --- Предпросмотр: пример числа и анимация по таймеру ---
   if (preview) {
     let waitingForStyle = params.get("waitStyle") === "1" && window.parent !== window;
@@ -864,16 +877,16 @@
       }
       if (waitingForStyle && shown && event.source === window.parent) {
         waitingForStyle = false;
-        // Первая подгонка уже запросила шрифт выбранной темы.
-        Promise.resolve(document.fonts?.ready).then(() => {
-          requestAnimationFrame(() => {
-            fitToWindow();
-            root.style.removeProperty("opacity");
-          });
-        });
+        revealPreview();
       }
     });
     return;
+  }
+
+  function revealPanelPreview() {
+    if (!panelPreview || panelReady || !hadState || !panelStyleReceived || !panelSelectionReceived) return;
+    panelReady = true;
+    revealPreview();
   }
 
   if (panelPreview) {
@@ -884,6 +897,8 @@
       const preset = PRESETS.find((entry) => entry.id === message.preset && entry.event === "new-year");
       previewPreset = preset?.id || null;
       applyPreset(wantedPreset);
+      panelSelectionReceived = true;
+      revealPanelPreview();
     });
   }
 
@@ -922,7 +937,7 @@
   if (fixedAutohide) {
     hidden = true;
     motion.exit(counterEl, "none");
-  } else {
+  } else if (!panelPreview) {
     motion.enter(counterEl, entrance);
   }
   window.addEventListener("obsSourceVisibleChanged", (event) => {
@@ -1004,6 +1019,7 @@
       if (msg.type === "state") {
         setCount(msg.count, hadState); // первое состояние после подключения — без анимации
         hadState = true;
+        revealPanelPreview();
       } else if (msg.type === "increment") {
         setCount(msg.count, true);
         wake();
@@ -1017,6 +1033,8 @@
         if (player) player.apply(msg);
       } else if (msg.type === "style") {
         handleStyle(msg);
+        panelStyleReceived = true;
+        revealPanelPreview();
       } else if (msg.type === "presets") {
         location.reload(); // поставили или удалили личное оформление: заново грузим наборы
       }

@@ -2509,6 +2509,9 @@
     });
   }
   liveCount.addEventListener("load", sendWinterPreview);
+  $("live-count-refresh").addEventListener("click", () => {
+    liveCount.src = liveCount.src;
+  });
 
   const motionAllowed = matchMedia("(prefers-reduced-motion: no-preference)");
   for (const bauble of document.querySelectorAll(".winter-baubles i")) {
