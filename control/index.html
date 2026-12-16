@@ -710,7 +710,8 @@
           <div id="update-notes-text"></div>
         </details>
         <label class="note update-auto"><input id="update-auto" type="checkbox"> Проверять обновления при запуске</label>
-        <label id="update-install-row" class="note update-auto"><input id="update-install" type="checkbox"> Устанавливать обновления автоматически</label>
+        <label id="update-install-row" class="note update-auto"><input id="update-install" type="checkbox"> Автоустановка обновлений по умолчанию</label>
+        <label id="update-restart-row" class="note update-auto update-restart" hidden><input id="update-restart" type="checkbox" disabled> Установить сразу после скачивания и перезапустить</label>
         <div id="update-install-hint" class="note" hidden>Работает только в собранной программе (exe).</div>
         <button id="whatsnew-open" class="copy-link" type="button">Что нового и история изменений</button>
       </section>
@@ -749,14 +750,10 @@
     </div>
     <div id="whatsnew-new" class="whatsnew-body" role="tabpanel"></div>
     <div id="whatsnew-history" class="whatsnew-body" role="tabpanel" hidden></div>
-    <div id="whatsnew-offer" class="whatsnew-offer" hidden>
-      <strong>Устанавливать обновления автоматически?</strong>
-      <p class="note">Сейчас это выключено. Если включить, новая версия будет скачиваться и ставиться
-        при запуске программы, и она сама перезапустится. Передумать можно в разделе «Обновления».</p>
-      <div class="row">
-        <button id="whatsnew-offer-yes" class="secondary-btn primary-btn" type="button">Включить</button>
-        <button id="whatsnew-offer-no" class="secondary-btn" type="button">Не сейчас</button>
-      </div>
+    <div id="whatsnew-install-row" class="whatsnew-install" hidden>
+      <label class="note update-auto"><input id="whatsnew-install" type="checkbox" aria-describedby="whatsnew-install-hint"> Автоматически устанавливать обновление</label>
+      <label id="whatsnew-restart-row" class="note update-auto update-restart" hidden><input id="whatsnew-restart" type="checkbox" aria-describedby="whatsnew-install-hint" disabled> Установить сразу после скачивания и перезапустить</label>
+      <p id="whatsnew-install-hint" class="note">Обновление скачается в фоне и установится при следующем запуске программы.</p>
     </div>
     <div id="whatsnew-status" class="status-line"></div>
     <div class="row dialog-actions">

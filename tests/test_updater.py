@@ -120,6 +120,7 @@ def responses(monkeypatch):
 
 @pytest.fixture
 def updater(settings, tmp_path):
+    settings.set("update_install", False)
     return Updater(settings, install_dir=tmp_path / "app", frozen=True, current="0.2.0")
 
 
@@ -234,6 +235,7 @@ def test_check_error(updater, responses):
     responses[updater_module.RELEASES_URL] = http_error(403)
     assert asyncio.run(updater.check()) == "error"
     assert "ограничил" in updater.state()["error"]
+    assert updater.state()["retry_download"] is False
 
 
 def test_auto_check_skips_network_within_interval(updater, settings, responses):
@@ -470,6 +472,25 @@ def test_download_rejects_damaged_archive(updater, responses):
     assert not updater.update_dir.exists()
 
 
+def test_retry_download_recovers_after_connection_failure(updater, responses):
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = TimeoutError("timed out")
+
+    async def retry():
+        await check_and_download(updater)
+        failed = updater.state()
+        assert failed["retry_download"] is True and "подключение" in failed["error"]
+        assert not updater.update_dir.exists()
+
+        responses[ZIP_URL] = ZIP
+        updater.start_download()
+        assert updater.state()["retry_download"] is False
+        await updater._task
+
+    asyncio.run(retry())
+    assert updater.status == "ready" and updater.error is None
+
+
 def test_download_requires_checksum(updater, responses):
     release = make_release()
     del release["assets"][1]["digest"]
@@ -633,43 +654,207 @@ def test_whatsnew_puts_new_release_first(updater, responses, tmp_path):
     assert [item["version"] for item in data["history"]] == ["0.3.0", "0.2.0"]
 
 
-@pytest.mark.parametrize(
-    "frozen, install, asked, offer",
-    [(True, False, False, True), (True, True, False, False), (True, False, True, False), (False, False, False, False)],
-)
-def test_offer_install(settings, tmp_path, frozen, install, asked, offer):
-    settings.set("update_install", install)
-    settings.set("update_install_asked", asked)
-    updater = Updater(settings, install_dir=tmp_path, frozen=frozen, current="1.0.0")
-    assert updater.offer_install is offer
-
-
-def test_auto_install_is_off_by_default_and_remembers_answer(updater, settings_path):
-    assert updater.auto_install is False
-    updater.set_auto_install(True)
+def test_auto_install_is_on_by_default_and_remembers_setting(settings, tmp_path, settings_path):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
+    assert updater.state()["auto_install"] is True
+    asyncio.run(updater.set_auto_install(False))
     saved = Settings(settings_path)
-    assert saved.get("update_install") is True and saved.get("update_install_asked") is True
-    assert updater.state()["auto_install"] is True and updater.offer_install is False
+    assert saved.get("update_install") is False
 
 
-def test_auto_install_downloads_and_applies_at_start(updater, responses, monkeypatch):
+def test_auto_install_downloads_in_background_then_applies_on_next_start(
+    settings, tmp_path, settings_path, responses, monkeypatch
+):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
     responses[updater_module.RELEASES_URL] = releases(make_release())
     responses[ZIP_URL] = ZIP
     started = []
     monkeypatch.setattr(updater_module.subprocess, "Popen", lambda args, **kw: started.append(args))
-    updater.set_auto_install(True)
-    updater.quit = lambda: None
 
-    async def start():
+    async def download_at_start():
+        await updater.set_restart_immediately(False)
+        await updater.enable_immediate_restart()
         await updater.auto_check(now=10**10)
-        assert updater.announce is None  # перезапуск уже идёт, окно ни к чему
+        assert updater.status == "downloading" and updater.announce is None
+        await updater._task
+        await updater.stop()
+
+    asyncio.run(download_at_start())
+    assert updater.status == "ready" and updater.announce is None and not started
+    responses.clear()
+    restarted = Updater(Settings(settings_path), install_dir=tmp_path, frozen=True, current="0.2.0")
+    assert restarted.apply_at_startup(hidden=True)
+    assert restarted.applied and len(started) == 1
+    assert '--autostart' in (restarted.update_dir / "apply.cmd").read_text(encoding="utf-8")
+    updated = Updater(Settings(settings_path), install_dir=tmp_path, frozen=True, current="0.3.0")
+    assert updated.announce == "installed"
+
+
+@pytest.mark.parametrize("window_ready_first", [True, False])
+def test_auto_install_restarts_as_soon_as_download_and_window_are_ready(
+    settings, tmp_path, responses, monkeypatch, window_ready_first
+):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+    started = []
+    monkeypatch.setattr(updater_module.subprocess, "Popen", lambda args, **kw: started.append(args))
+    monkeypatch.setattr(updater_module, "RESTART_DELAY", 0)
+
+    async def download_and_restart():
+        exited = asyncio.Event()
+        updater.quit = exited.set
+        if window_ready_first:
+            await updater.enable_immediate_restart(hidden=True)
+        assert updater.state()["restart_immediately"] is True
+        await updater.auto_check(now=10**10)
+        await updater._task
+        if not window_ready_first:
+            assert updater.state()["status"] == "ready" and not started
+            await updater.enable_immediate_restart(hidden=True)
+        await asyncio.wait_for(exited.wait(), timeout=1)
+
+    asyncio.run(download_and_restart())
+    assert updater.state()["status"] == "applying"
+    assert updater.announce is None and len(started) == 1
+    assert "--autostart" in (updater.update_dir / "apply.cmd").read_text(encoding="utf-8")
+
+
+def test_release_restart_choice_changed_during_download_keeps_package_ready(settings, tmp_path, responses, monkeypatch):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+    started = []
+    monkeypatch.setattr(updater_module.subprocess, "Popen", lambda args, **kw: started.append(args))
+
+    async def download_without_restart():
+        updater.quit = lambda: None
+        await updater.enable_immediate_restart()
+        await updater.auto_check(now=10**10)
+        await updater.set_restart_immediately(False, version="0.3.0")
         await updater._task
 
-    asyncio.run(start())
-    assert updater.status == "ready" and updater.applied and len(started) == 1
+    asyncio.run(download_without_restart())
+    assert updater.auto_install_current and updater.restart_immediately and not updater.restart_immediately_current
+    assert updater.state()["status"] == "ready" and not started
+    assert updater.apply_at_startup() and len(started) == 1
 
 
-def test_no_auto_install_by_default(updater, responses):
+def test_manual_download_with_auto_install_off_does_not_restart(updater, responses, monkeypatch):
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+    started = []
+    monkeypatch.setattr(updater_module.subprocess, "Popen", lambda args, **kw: started.append(args))
+
+    async def download_manually():
+        updater.quit = lambda: None
+        await updater.enable_immediate_restart()
+        await check_and_download(updater)
+
+    asyncio.run(download_manually())
+    assert updater.state()["status"] == "ready" and not started
+
+
+def test_immediate_install_failure_keeps_download_ready(settings, tmp_path, responses, monkeypatch):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+
+    def fail_to_start(*args, **kwargs):
+        raise OSError("access denied")
+
+    monkeypatch.setattr(updater_module.subprocess, "Popen", fail_to_start)
+
+    async def download_and_fail_to_restart():
+        updater.quit = lambda: pytest.fail("the app must stay open")
+        await updater.enable_immediate_restart()
+        await updater.auto_check(now=10**10)
+        await updater._task
+
+    asyncio.run(download_and_fail_to_restart())
+    state = updater.state()
+    assert state["status"] == "ready" and "access denied" in state["error"]
+    assert not state["retry_download"]
+
+
+def test_installed_announcement_does_not_dismiss_newer_update(settings, tmp_path, responses):
+    settings.set("whatsnew_seen", "0.2.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release("v0.4.0"))
+    responses[ZIP_URL] = ZIP
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.3.0")
+
+    async def check_and_dismiss_installed_notes():
+        await updater.auto_check(now=10**10)
+        assert updater.announce == "installed"
+        updater.dismiss("0.3.0")
+        assert updater.announce is None
+        await updater._task
+        await updater.set_auto_install(False, version="0.4.0")
+
+    asyncio.run(check_and_dismiss_installed_notes())
+    assert updater.announce == "available"
+
+
+def test_release_opt_out_keeps_ready_update_for_manual_install(updater, responses, settings_path, monkeypatch):
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+    asyncio.run(check_and_download(updater))
+    asyncio.run(updater.set_auto_install(True))
+    asyncio.run(updater.set_auto_install(False, version="0.3.0"))
+
+    restarted = Updater(Settings(settings_path), install_dir=updater.install_dir, frozen=True, current=updater.current)
+    assert restarted.status == "ready" and restarted.auto_install
+    assert not restarted.apply_at_startup()
+    started = []
+    monkeypatch.setattr(updater_module.subprocess, "Popen", lambda args, **kw: started.append(args))
+    restarted.apply()
+    assert len(started) == 1
+
+
+def test_release_choice_starts_download_and_only_applies_to_that_release(updater, responses):
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+
+    async def select_release():
+        await updater.check()
+        assert updater.status == "available"
+        await updater.set_auto_install(True, version="0.3.0")
+        assert updater.status == "downloading"
+        await updater._task
+
+    asyncio.run(select_release())
+    newer = Updater(updater.settings, install_dir=updater.install_dir, frozen=True, current="0.3.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release("v0.4.0"))
+    asyncio.run(newer.check())
+    assert newer.status == "available" and not newer.state()["auto_install_current"]
+
+
+def test_unchecking_auto_install_cancels_background_download(settings, tmp_path, responses):
+    updater = Updater(settings, install_dir=tmp_path, frozen=True, current="0.2.0")
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = SlowResponse(ZIP)
+
+    async def opt_out():
+        await updater.auto_check(now=10**10)
+        assert updater.status == "downloading"
+        await updater.set_auto_install(False, version="0.3.0")
+        await updater._task
+
+    asyncio.run(opt_out())
+    assert updater.status == "available" and not updater.state()["auto_install_current"]
+    assert not updater.update_dir.exists()
+
+
+def test_missing_staged_files_are_not_applied(updater, responses):
+    responses[updater_module.RELEASES_URL] = releases(make_release())
+    responses[ZIP_URL] = ZIP
+    asyncio.run(check_and_download(updater))
+    (updater.update_dir / "new" / "SwearCounter" / "SwearCounter.exe").unlink()
+    restarted = Updater(updater.settings, install_dir=updater.install_dir, frozen=True, current=updater.current)
+    assert restarted.status == "idle" and not restarted.apply_at_startup()
+
+
+def test_auto_install_can_be_disabled(updater, responses):
     responses[updater_module.RELEASES_URL] = releases(make_release())
     asyncio.run(updater.auto_check(now=10**10))
     assert updater.status == "available" and updater._task is None
@@ -678,15 +863,14 @@ def test_no_auto_install_by_default(updater, responses):
 def test_auto_install_needs_built_program(settings, tmp_path, responses):
     responses[updater_module.RELEASES_URL] = releases(make_release())
     updater = Updater(settings, install_dir=tmp_path, frozen=False, current="0.2.0")
-    updater.set_auto_install(True)
     asyncio.run(updater.auto_check(now=10**10))
     assert updater.status == "available" and updater._task is None
 
 
-def test_failed_auto_install_falls_back_to_announce(updater, responses):
+def test_failed_auto_download_keeps_retry_without_automatic_announcement(updater, responses):
     responses[updater_module.RELEASES_URL] = releases(make_release(zip_data=ZIP_NO_EXE))
     responses[ZIP_URL] = ZIP_NO_EXE
-    updater.set_auto_install(True)
+    asyncio.run(updater.set_auto_install(True))
 
     async def start():
         await updater.auto_check(now=10**10)
@@ -694,13 +878,14 @@ def test_failed_auto_install_falls_back_to_announce(updater, responses):
 
     asyncio.run(start())
     assert updater.status == "error" and not updater.applied
-    assert updater.announce == "available"  # пользователь увидит окно и решит сам
+    assert updater.announce is None
+    assert updater.state()["retry_download"] is True
+    assert updater.whatsnew()["new"]["version"] == "0.3.0"
 
 
-def test_auto_install_checks_even_without_auto_check(updater, responses):
+def test_auto_install_respects_disabled_auto_check(updater, responses):
     updater.set_auto(False)
-    updater.set_auto_install(True)
+    asyncio.run(updater.set_auto_install(True))
     responses[updater_module.RELEASES_URL] = releases(make_release())
-    updater.frozen = False  # скачивание не нужно, смотрим только на проверку
     asyncio.run(updater.auto_check(now=10**10))
-    assert updater.status == "available"
+    assert updater.status == "idle"

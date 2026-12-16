@@ -249,6 +249,14 @@ class AutoUpdateChoice(BaseModel):
     enabled: bool
 
 
+class AutoInstallChoice(AutoUpdateChoice):
+    version: str | None = None
+
+
+class UpdateDismiss(BaseModel):
+    version: str
+
+
 class AutostartChoice(BaseModel):
     windows: bool
     obs: str
@@ -859,8 +867,19 @@ def create_app(
         return updater.state()
 
     @app.post("/api/update/install")
-    async def post_update_install(choice: AutoUpdateChoice):
-        updater.set_auto_install(choice.enabled)
+    async def post_update_install(choice: AutoInstallChoice):
+        try:
+            await updater.set_auto_install(choice.enabled, choice.version)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return updater.state()
+
+    @app.post("/api/update/restart")
+    async def post_update_restart(choice: AutoInstallChoice):
+        try:
+            await updater.set_restart_immediately(choice.enabled, choice.version)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         return updater.state()
 
     @app.get("/api/update/whatsnew")
@@ -868,8 +887,8 @@ def create_app(
         return updater.whatsnew()
 
     @app.post("/api/update/dismiss")
-    async def post_update_dismiss():
-        updater.dismiss()
+    async def post_update_dismiss(choice: UpdateDismiss | None = None):
+        updater.dismiss(choice.version if choice else None)
         return updater.state()
 
     @app.post("/api/update/download")
@@ -889,11 +908,12 @@ def create_app(
     @app.post("/api/update/apply")
     async def post_update_apply():
         try:
-            updater.apply()
+            updater.apply_and_restart()
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        # Выходим чуть позже, чтобы ответ успел уйти странице.
-        asyncio.get_running_loop().call_later(0.5, updater.exit)
+        except OSError as e:
+            log.error("Не удалось установить обновление: %s", e)
+            raise HTTPException(500, f"Не удалось установить обновление: {e}") from None
         return updater.state()
 
     @app.get("/api/autostart")
