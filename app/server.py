@@ -11,13 +11,15 @@ import time
 import webbrowser
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from hashlib import sha256
+from html import escape
 from pathlib import Path
 
 from urllib.parse import unquote, urlsplit
 
 from anyio import create_task_group
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -741,6 +743,24 @@ def create_app(
     @app.get("/")
     async def root():
         return RedirectResponse("/control/")
+
+    control_files = PageFiles(directory=CONTROL_DIR, html=True)
+
+    @app.api_route("/control/", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/control/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+    def control_page(request: Request):
+        event = next(iter(events.active_ids()), "")
+        page = (CONTROL_DIR / "index.html").read_text(encoding="utf-8")
+        page = page.replace('data-event=""', f'data-event="{escape(event)}"', 1)
+        # DEV-BEGIN
+        page = page.replace("<title>", "<title>DEV ", 1)
+        # DEV-END
+        body = page.encode("utf-8")
+        headers = {"Cache-Control": "no-cache", "ETag": f'"{sha256(body).hexdigest()}"'}
+        response = HTMLResponse(body, headers=headers)
+        if control_files.is_not_modified(response.headers, request.headers):
+            return Response(status_code=304, headers=headers)
+        return response
 
     @app.get("/api/state")
     async def get_state():
@@ -1642,5 +1662,5 @@ def create_app(
         return RedirectResponse("/overlay/?show=words")
 
     app.mount("/overlay", PageFiles(directory=OVERLAY_DIR, html=True), name="overlay")
-    app.mount("/control", PageFiles(directory=CONTROL_DIR, html=True), name="control")
+    app.mount("/control", control_files, name="control")
     return app
