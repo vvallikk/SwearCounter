@@ -4,6 +4,7 @@
 Закрытие окна прячет его в трей; программа завершается пунктом «Выход».
 """
 
+import asyncio
 import ctypes
 import json
 import logging
@@ -235,14 +236,8 @@ def run(
         if updater.forced:
             show()
             notify(tr("Нужно обязательное обновление до v{}: без него программа не работает.").format(version))
-        elif updater.auto_install and updater.frozen:
-            notify(tr("Скачиваю обновление до v{}: программа перезапустится сама.").format(version))
         else:
             notify(tr("Доступна версия v{}. Установить — на странице управления.").format(version))
-
-    if updater is not None:
-        updater.on_found = on_update_found
-        updater.quit = quit_app
 
     window.events.closing += on_closing
     icon = pystray.Icon(
@@ -262,6 +257,9 @@ def run(
         ),
     )
     icon.run_detached()
+    if updater is not None:
+        updater.on_found = on_update_found
+        updater.quit = quit_app
 
     def on_language_changed() -> None:
         # Вызывается сервером, когда язык переключили на странице управления.
@@ -279,6 +277,12 @@ def run(
             notify(notice)
         elif hidden:
             notify(tr("Счётчик матов запущен и работает в трее. Нажмите на значок, чтобы открыть окно."))
+
+    def on_window_shown() -> None:
+        if updater is not None and updater.loop is not None:
+            asyncio.run_coroutine_threadsafe(updater.enable_immediate_restart(hidden=hidden), updater.loop)
+
+    window.events.shown += on_window_shown
 
     try:
         # private_mode=False и свой storage_path: тема и выборы страницы управления сохраняются.

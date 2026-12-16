@@ -1961,6 +1961,14 @@
 
   let updateState = null;
 
+  function updateDownloadLabel(state) {
+    return state.retry_download ? "Повторить загрузку" : "Скачать обновление";
+  }
+
+  function canDownloadUpdate(state) {
+    return state.can_install && (state.status === "available" || state.retry_download);
+  }
+
   function showUpdate(state) {
     updateState = state;
     $("update-section").hidden = false;
@@ -1968,7 +1976,8 @@
     const status = $("update-status");
     const latest = state.latest ? `v${state.latest}` : "";
     const loading = state.status === "downloading" || state.status === "extracting";
-    const found = ["available", "downloading", "extracting", "ready"].includes(state.status) ||
+    const applying = state.status === "applying";
+    const found = ["available", "downloading", "extracting", "ready", "applying"].includes(state.status) ||
       (state.status === "error" && state.latest);
 
     const badge = $("update-badge");
@@ -1982,25 +1991,34 @@
     $("update-cancel").hidden = state.status !== "downloading";
     $("update-auto").checked = state.auto;
     $("update-install").checked = state.auto_install;
-    $("update-install").disabled = !state.can_install;
+    $("update-install").disabled = !state.can_install || applying;
+    $("update-restart-row").hidden = !state.can_install || !state.auto_install;
+    $("update-restart").disabled = $("update-restart-row").hidden || applying;
+    $("update-restart").checked = state.restart_immediately;
     $("update-install-hint").hidden = state.can_install;
     $("update-notes").hidden = !found || !state.notes;
     $("update-notes-text").textContent = state.notes || "";
 
-    action.hidden = loading;
-    action.disabled = state.status === "checking";
-    if (state.status === "ready") action.textContent = "Перезапустить и обновить";
-    else if (found && state.can_install) action.textContent = "Скачать и установить";
+    action.disabled = loading || applying || state.status === "checking";
+    if (applying) action.textContent = "Установка обновления…";
+    else if (state.status === "ready") action.textContent = "Установить и перезапустить";
+    else if (loading) action.textContent = "Загрузка обновления…";
+    else if (canDownloadUpdate(state)) action.textContent = updateDownloadLabel(state);
     else action.textContent = "Проверить обновления";
 
     if (state.status === "checking") setStatus(status, "Проверяю…");
     else if (state.status === "none") setStatus(status, `У вас последняя версия: v${state.current}`, false, true);
-    else if (state.status === "error") setStatus(status, state.error, true);
+    else if (state.error) setStatus(status, state.error, true);
+    else if (applying) setStatus(status, "Программа перезапускается для установки обновления.");
     else if (state.status === "downloading") {
       const total = state.size ? ` из ${formatMB(state.size)}` : "";
       setStatus(status, `Скачиваю ${latest}: ${Math.round(state.progress * 100)}%${total}`);
     } else if (state.status === "extracting") setStatus(status, "Распаковываю…");
-    else if (state.status === "ready") setStatus(status, `${latest} скачана. Программа перезапустится в новой версии.`);
+    else if (state.status === "ready") {
+      setStatus(status, state.auto_install_current
+        ? `${latest} скачана и установится при следующем запуске.`
+        : `${latest} скачана и готова к установке.`);
+    }
     else if (found) {
       const kind = state.force ? "обязательная версия" : "новая версия";
       setStatus(status, state.can_install
@@ -2020,7 +2038,10 @@
     if (state.html_url && /^https:\/\//i.test(state.html_url)) $("update-manual").href = state.html_url;
     // Раздел обновлений лежит на вкладке настроек: открываем её и закрываем всё вокруг раздела.
     const section = $("update-section");
-    if (locked) selectTab("settings");
+    if (locked) {
+      selectTab("settings");
+      window.setSectionOpen?.(section, true);
+    }
     const panel = $("tab-settings");
     for (const node of [...document.querySelector("main").children, ...panel.children]) {
       if (node !== section && node !== panel) node.inert = locked;
@@ -2032,15 +2053,15 @@
       showUpdate(await api(method, url, body));
     } catch (e) {
       setStatus($("update-status"), e.message, true);
+      if (whatsNewDialog.open) setStatus($("whatsnew-status"), e.message, true);
     }
   }
 
   $("update-action").addEventListener("click", () => {
     const s = updateState;
     if (!s) return;
-    const found = s.latest && s.status !== "none";
     if (s.status === "ready") updateCall("POST", "/api/update/apply");
-    else if (found && s.can_install) updateCall("POST", "/api/update/download");
+    else if (canDownloadUpdate(s)) updateCall("POST", "/api/update/download");
     else updateCall("POST", "/api/update/check");
   });
   $("update-cancel").addEventListener("click", () => updateCall("DELETE", "/api/update/download"));
@@ -2049,12 +2070,16 @@
 
   $("update-install").addEventListener("change", (e) =>
     updateCall("POST", "/api/update/install", { enabled: e.target.checked }));
+  $("update-restart").addEventListener("change", (e) =>
+    updateCall("POST", "/api/update/restart", { enabled: e.target.checked }));
 
   // --- Окно «Что нового»: открывается при выходе новой версии и после обновления ---
 
   const whatsNewDialog = $("whatsnew-dialog");
   let whatsNewData = null;
-  let whatsNewShown = false; // окно уже открывалось на этой странице: закрытое само не вернётся
+  let whatsNewShown = null;
+  let whatsNewLoading = false;
+  let whatsNewChoicePending = false;
 
   function noteLines(text) {
     const box = document.createDocumentFragment();
@@ -2079,7 +2104,6 @@
   }
 
   function renderWhatsNew(data) {
-    const state = updateState || {};
     const fresh = data.new;
     // Есть новая версия — о ней; иначе — что появилось в установленной.
     const current = fresh || data.installed;
@@ -2092,24 +2116,62 @@
       historyBox.appendChild(el("h3", "whatsnew-version", `v${item.version}`));
       historyBox.appendChild(noteLines(noteText(item)));
     }
-    $("whatsnew-offer").hidden = !state.offer_install;
+  }
 
+  function renderWhatsNewPreferences(state, fresh) {
+    const autoInstall = $("whatsnew-install");
+    const restart = $("whatsnew-restart");
+    $("whatsnew-install-row").hidden = !(fresh && state.can_install);
+    $("whatsnew-restart-row").hidden = !state.auto_install_current;
+    autoInstall.disabled = whatsNewChoicePending || state.status === "checking" || state.status === "applying";
+    restart.disabled = autoInstall.disabled || !state.auto_install_current;
+    if (!whatsNewChoicePending) {
+      autoInstall.checked = state.auto_install_current;
+      restart.checked = state.restart_immediately_current;
+    }
+    let installHint = "Обновление скачается в фоне и установится при следующем запуске программы.";
+    if (!state.auto_install_current) {
+      installHint = state.status === "ready"
+        ? "Готовое обновление можно установить вручную."
+        : "Обновление можно скачать и установить вручную.";
+    } else if (state.status === "ready") {
+      installHint = "Скачанное обновление установится при следующем запуске программы.";
+    } else if (state.restart_immediately_current) {
+      installHint = "После загрузки приложение автоматически перезапустится и установит обновление.";
+    } else if (state.retry_download) {
+      installHint = "После загрузки обновление установится при следующем запуске программы.";
+    }
+    if ($("whatsnew-install-hint").textContent !== installHint) {
+      $("whatsnew-install-hint").textContent = installHint;
+    }
+  }
+
+  function renderWhatsNewActions(state) {
+    const fresh = whatsNewData?.new?.version === state.latest && !!state.latest;
+    renderWhatsNewPreferences(state, fresh);
     const action = $("whatsnew-action");
     action.hidden = !fresh;
     if (fresh) {
-      action.disabled = false;
-      if (state.status === "ready") action.textContent = "Перезапустить и обновить";
-      else if (state.status === "downloading" || state.status === "extracting") {
+      action.disabled = state.status === "checking" || state.status === "applying";
+      if (state.status === "applying") action.textContent = "Установка обновления…";
+      else if (state.status === "ready") action.textContent = "Установить и перезапустить";
+      else if (state.status === "extracting") {
+        action.textContent = "Распаковываю…";
+        action.disabled = true;
+      } else if (state.status === "downloading") {
         action.textContent = `Скачиваю… ${Math.round(state.progress * 100)}%`;
         action.disabled = true;
-      } else if (state.can_install) action.textContent = "Скачать и установить";
+      } else if (state.can_install) {
+        action.textContent = state.status === "checking" ? "Проверяю…"
+          : canDownloadUpdate(state) ? updateDownloadLabel(state) : "Проверить обновления";
+      }
       else {
         action.textContent = "Страница релиза";
         action.disabled = !(state.html_url && /^https:\/\//i.test(state.html_url));
       }
     }
     $("whatsnew-close").textContent = fresh ? "Позже" : "Закрыть";
-    setStatus($("whatsnew-status"), state.status === "error" ? state.error : "", true);
+    setStatus($("whatsnew-status"), fresh ? state.error || "" : "", true);
   }
 
   function whatsNewTab(name) {
@@ -2120,46 +2182,62 @@
     $("whatsnew-tab-history").setAttribute("aria-selected", String(!isNew));
   }
 
-  async function openWhatsNew(tab = "new") {
+  async function openWhatsNew(installedOnly = false) {
+    if (whatsNewLoading) return;
+    whatsNewLoading = true;
     try {
-      whatsNewData = await api("GET", "/api/update/whatsnew");
+      const data = await api("GET", "/api/update/whatsnew");
+      whatsNewData = installedOnly ? { ...data, new: null } : data;
     } catch (e) {
       return;
+    } finally {
+      whatsNewLoading = false;
     }
     renderWhatsNew(whatsNewData);
-    whatsNewTab(tab);
-    whatsNewShown = true;
+    if (updateState) renderWhatsNewActions(updateState);
+    whatsNewTab("new");
+    whatsNewShown = whatsNewData.new?.version || whatsNewData.current;
     if (!whatsNewDialog.open) whatsNewDialog.showModal();
   }
-  window.openUpdate = () => openWhatsNew("new");
+  window.openUpdate = () => openWhatsNew();
 
   // Состояние обновления сменилось: сервер говорит, что стоит показать (announce).
   function showWhatsNew(state) {
-    if (whatsNewDialog.open && whatsNewData) renderWhatsNew(whatsNewData);
-    if (state.announce && !whatsNewShown) openWhatsNew("new");
+    if (whatsNewDialog.open) renderWhatsNewActions(state);
+    const version = state.announce === "available" ? state.latest : state.current;
+    if (state.announce && version !== whatsNewShown) openWhatsNew(state.announce === "installed");
   }
 
-  $("whatsnew-open").addEventListener("click", () => openWhatsNew("new"));
+  $("whatsnew-open").addEventListener("click", () => openWhatsNew());
   $("whatsnew-tab-new").addEventListener("click", () => whatsNewTab("new"));
   $("whatsnew-tab-history").addEventListener("click", () => whatsNewTab("history"));
   $("whatsnew-close").addEventListener("click", () => whatsNewDialog.close());
   // Закрыли (кнопкой или Esc): эту версию больше не показываем.
   whatsNewDialog.addEventListener("close", () => {
-    if (updateState && updateState.announce) updateCall("POST", "/api/update/dismiss");
+    if (updateState?.announce && whatsNewShown) {
+      updateCall("POST", "/api/update/dismiss", { version: whatsNewShown });
+    }
   });
   $("whatsnew-action").addEventListener("click", () => {
     const s = updateState;
     if (!s) return;
     if (s.status === "ready") updateCall("POST", "/api/update/apply");
-    else if (s.can_install) updateCall("POST", "/api/update/download");
+    else if (canDownloadUpdate(s)) updateCall("POST", "/api/update/download");
+    else if (s.can_install) updateCall("POST", "/api/update/check");
     else if (s.html_url) window.open(s.html_url, "_blank", "noopener");
   });
-  async function answerInstallOffer(enabled) {
-    await updateCall("POST", "/api/update/install", { enabled });
-    $("whatsnew-offer").hidden = true;
+  async function changeWhatsNewPreference(endpoint, event) {
+    whatsNewChoicePending = true;
+    $("whatsnew-install").disabled = $("whatsnew-restart").disabled = true;
+    await updateCall("POST", endpoint, {
+      enabled: event.target.checked,
+      version: whatsNewData.new.version,
+    });
+    whatsNewChoicePending = false;
+    renderWhatsNewPreferences(updateState, whatsNewData?.new?.version === updateState.latest && !!updateState.latest);
   }
-  $("whatsnew-offer-yes").addEventListener("click", () => answerInstallOffer(true));
-  $("whatsnew-offer-no").addEventListener("click", () => answerInstallOffer(false));
+  $("whatsnew-install").addEventListener("change", (e) => changeWhatsNewPreference("/api/update/install", e));
+  $("whatsnew-restart").addEventListener("change", (e) => changeWhatsNewPreference("/api/update/restart", e));
 
   // --- Автозапуск: с Windows, при запуске OBS и при начале трансляции ---
 

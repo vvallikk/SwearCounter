@@ -79,6 +79,7 @@ h1 { margin: 0 0 4px; font-size: 20px; }
 .update-notes summary { cursor: pointer; color: var(--accent); }
 .update-notes div { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .update-auto { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.update-restart { margin-inline-start: 22px; margin-top: 5px; }
 .update-badge.force { background: var(--danger); }
 .update-lock-note { margin-bottom: 10px; font-size: 13px; line-height: 1.45; }
 .update-lock-note a { color: var(--accent); }
@@ -890,8 +891,9 @@ body.offline .live-count-frame { opacity: 0.35; }
 .whatsnew-body p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .whatsnew-version { margin: 14px 0 0; font-size: 15px; font-weight: 700; }
 .whatsnew-version:first-child { margin-top: 0; }
-.whatsnew-offer { margin-top: 14px; padding: 10px 12px; font-size: 14px; border: 1px solid var(--accent); border-radius: 10px; }
-.whatsnew-offer .note { margin: 4px 0 8px; }
+.whatsnew-install { margin-top: 14px; }
+.whatsnew-install p { margin: 4px 0 8px; }
+body.update-locked .whatsnew-install .update-auto { display: flex; }
 
 /* ===================== 🎃 Событие «Хеллоуин» (временное, app/events.py) =====================
    data-event="halloween" на <html> ставит control.js, только пока событие идёт и включено.

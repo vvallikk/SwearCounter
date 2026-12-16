@@ -146,10 +146,12 @@ class Prepared:
         return i18n.tr(text, lang).format(PORT, self.port)
 
 
-def prepare(args: argparse.Namespace) -> Prepared:
+def prepare(args: argparse.Namespace, updater: Updater | None = None) -> Prepared:
     """Собирает приложение и занимает порт; сервер ещё не запущен."""
     hub = Hub(Counter(COUNTER_FILE))
-    settings = Settings(SETTINGS_FILE)
+    if updater is None:
+        updater = Updater(Settings(SETTINGS_FILE))
+    settings = updater.settings
     word_lists = WordLists(settings, WORDLISTS_DIR, BUNDLED_WORDLISTS_DIR)
     word_lists.prepare(OLD_WORDS_FILE)
 
@@ -197,7 +199,6 @@ def prepare(args: argparse.Namespace) -> Prepared:
         on_text, (model or CATALOG[0]).path, settings, device=device, on_level=on_level
     )
 
-    updater = Updater(settings)
     app = create_app(
         hub,
         recognizer,
@@ -265,7 +266,10 @@ def main(argv: list[str] | None = None) -> None:
                 text = i18n.tr("Счётчик матов уже запущен: его значок — в области уведомлений.", lang)
                 desktop.message_box(text, title=i18n.title(lang))
             return
-        prepared = prepare(args)
+        updater = Updater(Settings(SETTINGS_FILE))
+        if updater.apply_at_startup(hidden=args.autostart):
+            return
+        prepared = prepare(args, updater)
         log.info("Счётчик матов %s, порт %d", __version__, prepared.port)
         try:
             autostart.sync(prepared.settings)  # путь к exe мог измениться

@@ -795,10 +795,30 @@ def test_update_auto_setting(client, settings_path):
 
 
 def test_update_install_choice(client, settings_path):
-    state = client.post("/api/update/install", json={"enabled": True}).json()
-    assert state["auto_install"] is True and state["offer_install"] is False
-    saved = Settings(settings_path)
-    assert saved.get("update_install") is True and saved.get("update_install_asked") is True
+    state = client.post("/api/update/install", json={"enabled": False}).json()
+    assert state["auto_install"] is False
+    assert Settings(settings_path).get("update_install") is False
+
+
+def test_update_install_choice_for_release(update_client):
+    client, _ = update_client
+    client.post("/api/update/check")
+    state = client.post("/api/update/install", json={"enabled": False, "version": "9.0.0"}).json()
+    assert state["auto_install"] is True and state["auto_install_current"] is False
+    stale = client.post("/api/update/install", json={"enabled": True, "version": "8.0.0"})
+    assert stale.status_code == 400
+
+
+def test_update_restart_choice_uses_separate_defaults_and_release_settings(update_client):
+    client, _ = update_client
+    assert client.get("/api/update").json()["restart_immediately"] is True
+    assert client.post("/api/update/restart", json={"enabled": False}).json()["restart_immediately"] is False
+    client.post("/api/update/check")
+    state = client.post("/api/update/restart", json={"enabled": True, "version": "9.0.0"}).json()
+    assert state["restart_immediately"] is False and state["restart_immediately_current"] is True
+    assert state["auto_install"] is True
+    stale = client.post("/api/update/restart", json={"enabled": True, "version": "8.0.0"})
+    assert stale.status_code == 400
 
 
 def test_update_whatsnew_and_dismiss(update_client, settings_path):
@@ -808,7 +828,7 @@ def test_update_whatsnew_and_dismiss(update_client, settings_path):
     assert client.get("/api/update").json()["announce"] == "available"
     data = client.get("/api/update/whatsnew").json()
     assert data["new"]["version"] == "9.0.0" and data["history"][0]["version"] == "9.0.0"
-    assert client.post("/api/update/dismiss").json()["announce"] is None
+    assert client.post("/api/update/dismiss", json={"version": "9.0.0"}).json()["announce"] is None
     assert Settings(settings_path).get("update_announced") == "9.0.0"
 
 
@@ -827,7 +847,7 @@ def test_update_cancel_and_apply_without_download(client):
 def test_update_apply_restarts(update_client, monkeypatch):
     client, updater = update_client
     calls = []
-    monkeypatch.setattr(updater, "apply", lambda: calls.append("apply"))
+    monkeypatch.setattr(updater, "apply", lambda **kwargs: calls.append("apply"))
     updater.quit = lambda: calls.append("quit")
     assert client.post("/api/update/apply").status_code == 200
     assert calls == ["apply"]  # выход — чуть позже, после ответа
